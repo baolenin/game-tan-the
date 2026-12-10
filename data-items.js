@@ -40,10 +40,10 @@
     };
 
     const ITEMS_DB = {
-      bread:         { name: "Bánh mì",               rarity: "common", type: "food",  desc: "+22 Độ no, +6 Thể lực",                         hunger: 22, sta: 6 },
+      bread:         { name: "Bánh mì",               rarity: "common", type: "food",  desc: "+32 Độ no, +6 Thể lực",                         hunger: 32, sta: 6 },
       bottled_water: { name: "Nước đóng chai",        rarity: "common", type: "drink", desc: "+38 Độ khát, +5 Thể lực",   thirst: 38, sta: 5 },
-      water:         { name: "Nước tăng lực",         rarity: "common", type: "drink", desc: "+22 Thể lực, +18 Độ khát, +8 Độ no",             hunger: 8,  thirst: 18, sta: 22 },
-      bandage:       { name: "Băng gạc y tế",         rarity: "common", type: "med",   desc: "+22 Máu & cầm máu vết thương",                  hp: 22, stopsBleed: true },
+      water:         { name: "Nước tăng lực",         rarity: "common", type: "drink", desc: "+22 Thể lực, +15 Độ khát, +8 Độ no",             hunger: 8,  thirst: 18, sta: 22 },
+      bandage:       { name: "Băng gạc y tế",         rarity: "common", type: "med",   desc: "+11 Máu & cầm máu vết thương",                  hp: 11, stopsBleed: true },
       temp_bandage:  { name: "Băng gạc tạm thời",     rarity: "common", type: "med",   desc: "Chỉ cầm máu vết thương (không hồi máu)",         hp: 0,  stopsBleed: true },
 
       cloth_scrap:   { name: "Mảnh vải",              rarity: "common", type: "mat",   desc: "Nguyên liệu chế tạo" },
@@ -54,12 +54,12 @@
       canned:        { name: "Đồ hộp thịt",           rarity: "rare",   type: "food",  desc: "+42 Độ no, +10 Độ khát, +14 Thể lực",            hunger: 42, thirst: 10, sta: 14 },
       starter_knife: { name: "Dao tân thủ",           rarity: "common", type: "equip", slot: "weapon", maxDurability: 2, desc: "+1 Sức đánh (Trang bị cơ bản)",             atk: 1 },
       starter_shirt: { name: "Áo cơ bản",            rarity: "common", type: "equip", slot: "armor",  maxDurability: 2, desc: "+4 Máu tối đa, giảm 10% chảy máu",          maxHp: 4, bleedResist: 0.10 },
-      starter_shoes: { name: "Giày cơ bản",          rarity: "common", type: "equip", slot: "gear",   maxDurability: 2, desc: "+1 Tốc độ, +1 Bỏ trốn",                     spd: 1, runBonus: 1 },
-      scrap_knife:   { name: "Dao ghép nối",          rarity: "common", type: "equip", slot: "weapon", maxDurability: 2, desc: "+2 Sức đánh, +1 điểm Đánh",                 atk: 2, fightBonus: 1 },
+      starter_shoes: { name: "Giày thể thao",          rarity: "common", type: "equip", slot: "gear",   maxDurability: 2, desc: "+1 Tốc độ, +1 Bỏ trốn",                     spd: 1, runBonus: 1 },
+      scrap_knife:   { name: "Dao tự chế",          rarity: "common", type: "equip", slot: "weapon", maxDurability: 2, desc: "+2 Sức đánh, +1 điểm Đánh",                 atk: 2, fightBonus: 1 },
       knife:         { name: "Dao sinh tồn",          rarity: "rare",   type: "equip", slot: "weapon", maxDurability: 3, desc: "+3 Sức đánh, +1 điểm Đánh",                 atk: 3, fightBonus: 1 },
-      baton:         { name: "Dùi cui cảnh sát",      rarity: "rare",   type: "equip", slot: "weapon", maxDurability: 3, desc: "+4 Sức đánh, +1 Tốc độ",                    atk: 4, spd: 1 },
+      baton:         { name: "Dùi cui",      rarity: "rare",   type: "equip", slot: "weapon", maxDurability: 3, desc: "+4 Sức đánh, +1 Tốc độ",                    atk: 4, spd: 1 },
       longsleeve:    { name: "Áo dài tay",            rarity: "rare",   type: "equip", slot: "armor",  maxDurability: 3, desc: "+8 Máu tối đa, -1 ST, giảm 20% chảy máu",   maxHp: 8, dmgReduce: 1, bleedResist: 0.20 },
-      pipe_armor:    { name: "Giáp ống đồng gia cố",  rarity: "rare",   type: "equip", slot: "armor",  maxDurability: 3, desc: "+10 Máu tối đa, -2 ST, giảm 25% chảy máu",  maxHp: 10, dmgReduce: 2, bleedResist: 0.25 },
+      pipe_armor:    { name: "Giáp tự chế (đơn giản)",  rarity: "rare",   type: "equip", slot: "armor",  maxDurability: 3, desc: "+10 Máu tối đa, -2 ST, giảm 25% chảy máu",  maxHp: 10, dmgReduce: 2, bleedResist: 0.25 },
       sneakers:      { name: "Giày chạy bộ",          rarity: "rare",   type: "equip", slot: "gear",   maxDurability: 3, desc: "+2 Tốc độ, +2 Bỏ trốn, -15% TL đi",         spd: 2, runBonus: 2, moveCostMult: 0.85 },
       bag_normal:    { name: "Balo vải thường",       rarity: "rare",   type: "equip", slot: "bag",    bagBonus: 4,      desc: "+4 ô chứa đồ cho Túi nhỏ (Tổng 10 ô)",      bagSlots: 4 },
 
