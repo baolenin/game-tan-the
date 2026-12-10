@@ -464,18 +464,18 @@
         x: 84, y: 39
       },
       {
-        id: "gas_1", map: 1, name: "Trạm Xăng", full: "Trạm Xăng Quốc Lộ (Có Bàn Chế Tạo)", tier: "orange", loot: 3, craftStation: true,
+        id: "gas_1", map: 1, name: "Trạm Xăng", full: "Trạm Xăng Quốc Lộ", tier: "orange", loot: 3,
         floors: [
           { id: "r1", label: "Cửa hàng tiện lợi trạm xăng", loot: 1, supply: "Nước đóng chai, bánh mì" },
-          { id: "r2", label: "Gara sửa xe & Bàn cơ khí", loot: 2, supply: "Mảnh sắt dẹp vụn, cuộn băng keo" }
+          { id: "r2", label: "Khu trụ bơm & Bồn chứa ngầm", loot: 2, supply: "Mảnh sắt dẹp vụn, tấm nhựa dày, băng keo" }
         ],
         x: 42, y: 71
       },
       {
         id: "hw_1", map: 1, name: "Tiệm Linh Khí", full: "Tiệm Kim Khí & Linh Kiện (Có Bàn Chế Tạo)", tier: "orange", loot: 3, craftStation: true,
         floors: [
-          { id: "r1", label: "Quầy trưng bày dụng cụ", loot: 1, supply: "Mảnh sắt dẹp vụn, cuộn băng keo" },
-          { id: "r2", label: "Phòng kỹ thuật & Tủ linh kiện", loot: 2, supply: "Mạch điện tử (NV), mảnh sắt, băng keo" }
+          { id: "r1", label: "Quầy trưng bày dụng cụ", loot: 1, supply: "Cuộn dây đồng, mảnh sắt, băng keo" },
+          { id: "r2", label: "Phòng kỹ thuật & Tủ linh kiện", loot: 2, supply: "Mạch điện tử (NV), cuộn dây đồng" }
         ],
         x: 16, y: 49
       },
@@ -511,7 +511,7 @@
       {
         id: "radio_1", map: 1, name: "Trạm Sóng", full: "Trạm Phát Sóng Viễn Thông", tier: "purple", loot: 3,
         floors: [
-          { id: "r1", label: "Trạm gác cổng & Sân ăng-ten", loot: 1, supply: "Mảnh sắt dẹp vụn, cuộn băng keo" },
+          { id: "r1", label: "Trạm gác cổng & Sân ăng-ten", loot: 1, supply: "Mảnh sắt dẹp vụn, cuộn dây đồng" },
           { id: "r2", label: "Phòng điều khiển phát sóng", loot: 2, supply: "Xà beng thép, trang bị sử thi" }
         ],
         x: 84, y: 65
@@ -578,7 +578,7 @@
       {
         id: "ind_mech", map: 2, name: "Xưởng Cơ Khí 1", full: "Nhà Máy Cơ Khí Số 1 (Có Bàn Chế Tạo)", tier: "red", loot: 4, craftStation: true,
         floors: [
-          { id: "r1", label: "Khu sản xuất & Bàn nguội", loot: 2, supply: "Mảnh sắt dẹp vụn, xà beng thép, mũ bảo hộ" },
+          { id: "r1", label: "Khu sản xuất & Bàn nguội", loot: 2, supply: "Mảnh sắt, cuộn dây đồng, xà beng" },
           { id: "r2", label: "Phòng điều hành & Kỹ thuật", loot: 1, supply: "Cuộn băng keo, bộ sơ cứu" },
           { id: "r3", label: "Kho vật tư & Dụng cụ cơ khí", loot: 1, supply: "Áo khoác da, búa tạ cơ khí" }
         ],
@@ -596,7 +596,7 @@
       {
         id: "ind_elec", map: 2, name: "Xưởng Điện Tử", full: "Xưởng Lắp Ráp Linh Kiện Điện Tử (Có Bàn Chế Tạo)", tier: "purple", loot: 3, craftStation: true,
         floors: [
-          { id: "r1", label: "Dây chuyền lắp ráp chính", loot: 1, supply: "Cuộn băng keo, mảnh sắt dẹp vụn" },
+          { id: "r1", label: "Dây chuyền lắp ráp chính", loot: 1, supply: "Cuộn dây đồng, cuộn băng keo, mảnh sắt" },
           { id: "r2", label: "Phòng kỹ thuật & Kiểm thử", loot: 1, supply: "Mũ bảo hộ sử thi, bộ sơ cứu" },
           { id: "r3", label: "Kho thiết bị chuyên dụng", loot: 1, supply: "Búa tạ cơ khí, áo khoác da" }
         ],
@@ -605,7 +605,7 @@
       {
         id: "ind_power", map: 2, name: "Trạm Biến Áp", full: "Trạm Biến Áp Cao Thế Khu CN", tier: "purple", loot: 3,
         floors: [
-          { id: "r1", label: "Khu trạm biến thế ngoài trời", loot: 1, supply: "Mảnh sắt dẹp vụn, cuộn băng keo" },
+          { id: "r1", label: "Khu trạm biến thế ngoài trời", loot: 1, supply: "Mảnh sắt, cuộn dây đồng, băng keo" },
           { id: "r2", label: "Nhà điều hành trực ca", loot: 2, supply: "Xà beng thép, áo khoác da dày" }
         ],
         x: 68, y: 64
@@ -655,27 +655,33 @@
       ["ind_cont", "ind_port_gate", 2.0], ["ind_cont", "ind_mil_gate", 2.2]
     ];
 
+    // NHIỆM VỤ PHỤ PHÂN NHÁNH (SINH TỒN / CHIẾN ĐẤU / CHẾ TẠO) + ĐIỂM CỘNG KHI BẤM ✓ NHẬN MỚI
     const DYNAMIC_SIDE_GOAL_POOL = [
-      { type: "craft", target: 1, title: "Chế tạo 1 vật phẩm bất kỳ", unit: "món" },
-      { type: "survey", target: 3, title: "Khảo sát & dọn sạch 3 địa điểm", unit: "điểm" },
-      { type: "kill_zombie", target: 5, title: "Tiêu diệt 5 zombie", unit: "zombie" },
-      { type: "combat", target: 3, title: "Tham gia 3 trận giao tranh", unit: "trận" },
-      { type: "clear_or", target: 2, title: "Dọn sạch 2 điểm bậc Cam/Đỏ", unit: "điểm" },
-      { type: "survive_day", target: 4, title: "Sống sót tới Ngày 4", unit: "ngày" },
-      { type: "kill_zombie", target: 10, title: "Tiêu diệt 10 zombie", unit: "zombie" },
-      { type: "kill_bandit", target: 2, title: "Hạ gục 2 kẻ cướp", unit: "kẻ cướp" },
-      { type: "survey", target: 6, title: "Khảo sát & dọn sạch 6 địa điểm", unit: "điểm" },
-      { type: "craft", target: 3, title: "Chế tạo tổng cộng 3 vật phẩm", unit: "món" }
+      { branch: "craft",    points: 10, type: "craft",         target: 1,  title: "Chế tạo 1 vật phẩm bất kỳ", unit: "món" },
+      { branch: "survival", points: 10, type: "survey",        target: 3,  title: "Khảo sát & dọn sạch 3 địa điểm", unit: "điểm" },
+      { branch: "combat",   points: 15, type: "kill_zombie",   target: 5,  title: "Tiêu diệt 5 zombie", unit: "zombie" },
+      { branch: "combat",   points: 15, type: "combat",        target: 3,  title: "Tham gia 3 trận giao tranh", unit: "trận" },
+      { branch: "survival", points: 15, type: "deep_loot",     target: 1,  title: "Thực hiện 1 lần lục sâu góc khuất", unit: "lần" },
+      { branch: "craft",    points: 20, type: "station_craft", target: 1,  title: "Chế tạo 1 món tại Bàn Chế Tạo Chuyên Dụng", unit: "món" },
+      { branch: "combat",   points: 25, type: "clear_or",      target: 2,  title: "Dọn sạch 2 điểm bậc Cam/Đỏ", unit: "điểm" },
+      { branch: "survival", points: 20, type: "survive_day",   target: 4,  title: "Sống sót tới Ngày 4", unit: "ngày" },
+      { branch: "combat",   points: 25, type: "horde_win",     target: 1,  title: "Đánh thắng 1 đợt Làn Sóng Zombie", unit: "đợt" },
+      { branch: "combat",   points: 25, type: "kill_zombie",   target: 10, title: "Tiêu diệt 10 zombie", unit: "zombie" },
+      { branch: "combat",   points: 30, type: "kill_bandit",   target: 2,  title: "Hạ gục 2 kẻ cướp", unit: "kẻ cướp" },
+      { branch: "survival", points: 25, type: "survey",        target: 6,  title: "Khảo sát & dọn sạch 6 địa điểm", unit: "điểm" },
+      { branch: "craft",    points: 25, type: "craft",         target: 3,  title: "Chế tạo tổng cộng 3 vật phẩm", unit: "món" },
+      { branch: "survival", points: 30, type: "recruit",       target: 1,  title: "Chiêu mộ 1 đồng hành gia nhập tổ đội", unit: "người" },
+      { branch: "craft",    points: 30, type: "craft",         target: 5,  title: "Chế tạo tổng cộng 5 vật phẩm", unit: "món" }
     ];
 
+    // CHUỖI NHIỆM VỤ CHÍNH TUYẾN MỚI
     const DYNAMIC_MAIN_QUEST_POOL = [
-      { id: "mq_radio_clear", title: "1. Tới Trạm Phát Sóng Viễn Thông và Khảo sát & dọn dẹp." },
-      { id: "mq_circuit", title: "2. Tới Tiệm Kim Khí & Linh Kiện, dọn dẹp và lục lấy Mạch điện tử." },
-      { id: "mq_radio_repair", title: "3. Quay lại Trạm Sóng và sửa chữa thiết bị phát sóng." },
-      { id: "mq_map2", title: "4. Di chuyển tới Đường Cao Tốc Liên Vùng để mở tuyến sang Khu Công Nghiệp." },
-      { id: "mq_ind_mech", title: "5. Sang Khu 2: Dọn sạch Nhà Máy Cơ Khí Số 1 để mở xưởng chế tạo nặng." },
-      { id: "mq_ind_elec", title: "6. Sang Khu 2: Khảo sát & dọn sạch Xưởng Linh Kiện Điện Tử." },
-      { id: "mq_ind_cont", title: "7. Sang Khu 2: Chinh phục Bãi Tập Kết Container Phế Liệu (Bậc Tím)." }
+      { id: "mq_radio_clear",  title: "1. Khảo sát & dọn dẹp Trạm Phát Sóng Viễn Thông." },
+      { id: "mq_make_gen",     title: "2. Mở khóa & chế tạo Máy phát điện thô sơ tại Bàn Chế Tạo (Tiệm Linh Khí)." },
+      { id: "mq_make_fuel",    title: "3. Chế tạo Can xăng rỗng tại Bàn Chế Tạo, sau đó tới Trạm Xăng bơm đầy xăng." },
+      { id: "mq_circuit",      title: "4. Lục soát phòng kỹ thuật tại Tiệm Linh Khí để tìm Mạch điện tử." },
+      { id: "mq_radio_repair", title: "5. Trở về Trạm Phát Sóng lắp máy phát, đổ xăng & sửa chữa trạm." },
+      { id: "mq_map2",         title: "6. Di chuyển tới Đường Cao Tốc Liên Vùng để mở tuyến sang Khu 2: Công Nghiệp." }
     ];
 
     const DAY_MILESTONES = [

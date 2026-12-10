@@ -328,35 +328,98 @@
       gap: 6px;
       margin-bottom: 5px;
     }
+    .banner-left-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
     .char-title-inline {
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 800;
       color: #fff;
       display: flex;
       align-items: center;
-      gap: 5px;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-width: 0;
     }
     .clock-chip {
       background: rgba(56, 189, 248, 0.16);
       border: 1px solid rgba(56, 189, 248, 0.4);
       color: var(--accent);
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
-      padding: 2px 7px;
+      padding: 2px 6px;
       border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .clock-chip.night {
       background: rgba(167, 139, 250, 0.2);
       border-color: rgba(167, 139, 250, 0.45);
       color: var(--purple);
     }
-    .hud-mini-actions { display: flex; gap: 4px; }
+
+    /* 3 Ô HUY HIỆU NẰM NGANG TRÊN CÙNG, NGAY BÊN PHẢI NGÀY GIỜ */
+    .banner-badge-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .banner-badge-slot {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: rgba(11, 16, 23, 0.9);
+      border: 1px dashed #3b495e;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      line-height: 1;
+      transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .banner-badge-slot:active { transform: scale(0.92); }
+    .banner-badge-slot.unlocked-tier-1 {
+      border-style: solid;
+      border-color: #38bdf8;
+      color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.16);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+    }
+    .banner-badge-slot.unlocked-tier-2 {
+      border-style: solid;
+      border-color: #c084fc;
+      color: #e9d5ff;
+      background: rgba(168, 85, 247, 0.2);
+      box-shadow: 0 0 9px rgba(192, 132, 252, 0.55);
+    }
+    .banner-badge-slot.unlocked-tier-3 {
+      border-style: solid;
+      border-color: #fbbf24;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.22);
+      box-shadow: 0 0 11px rgba(251, 191, 36, 0.7);
+    }
+
+    .hud-mini-actions {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
     .mini-round-btn {
       background: var(--panel-2);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 4px 7px;
+      padding: 4px 6px;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
@@ -1177,10 +1240,20 @@
     <div class="top-hud-overlay">
       <div class="top-banner-bar">
         <div class="top-banner-head">
-          <div class="char-title-inline" style="flex-wrap:wrap;">
-            <span id="hudRoleLabel">Sinh viên - Người Sống Sót</span>
-            <span class="clock-chip" id="hudClockChip">N1 • 07:00</span>
+          <div class="banner-left-group">
+            <div class="char-title-inline">
+              <span id="hudRoleLabel">Sinh viên - Người Sống Sót</span>
+              <span class="clock-chip" id="hudClockChip">N1 • 07:00</span>
+            </div>
           </div>
+
+          <!-- 3 Ô HUY HIỆU NẰM NGANG TRÊN CÙNG, NGAY BÊN PHẢI NGÀY GIỜ -->
+          <div class="banner-badge-row" id="bannerBadgeRow" aria-label="3 ô huy hiệu">
+            <button type="button" class="banner-badge-slot" id="bannerBadgeSlot0" data-badge-slot="0" title="Huy hiệu Sinh tồn">🛡</button>
+            <button type="button" class="banner-badge-slot" id="bannerBadgeSlot1" data-badge-slot="1" title="Huy hiệu Chiến đấu">⚔</button>
+            <button type="button" class="banner-badge-slot" id="bannerBadgeSlot2" data-badge-slot="2" title="Huy hiệu Chế tạo">🔧</button>
+          </div>
+
           <div class="hud-mini-actions">
             <button class="mini-round-btn" id="btnToggleMute">🔊</button>
             <button class="mini-round-btn" id="btnOpenSettings">⚙</button>
@@ -1189,7 +1262,7 @@
         <div class="hud-pills-row" id="hudStats"></div>
       </div>
 
-      <!-- HÀNG NÚT NỔI DƯỚI BANNER (CHUYỂN KHU + CỘT NHẬT KÝ / XẾP HẠNG GÓC PHẢI) -->
+      <!-- HÀNG NÚT NỔI NGAY DƯỚI TOP HUD -->
       <div class="top-sub-row">
         <div class="map-switch-pills">
           <button class="map-pill-btn active" id="tabMap1">Khu 1: Trung Tâm</button>

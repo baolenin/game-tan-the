@@ -1,10 +1,10 @@
 // ============================================================
-// BỘ MÁY XỬ LÝ LUẬT CHƠI, GIAO DIỆN, CHIẾN ĐẤU & LƯU GAME
+// BỘ MÁY XỬ LÝ LUẬT CHƠI, GIAO DIỆN, CHIẾN ĐẤU, NHIỆM VỤ & THÀNH TỰU
 // ============================================================
 
     const STORAGE_KEY = "nhat_ky_sup_do_save_v7";
     const LEADERBOARD_KEY = "nhat_ky_sup_do_leaderboard_v1";
-    const BASE_BAG_SLOTS = 6;
+    const BASE_BAG_SLOTS = 8;
     const INFECTION_DURATION_MINS = 1440; // 24 giờ = 1440 phút
 
     const IMPACT_SCENARIOS = [
@@ -638,7 +638,7 @@
       godMode: false,
       scenarioId: null,
       inMap: false,
-      activeSheet: null, // null | 'node' | 'bag' | 'craft' | 'equip' | 'party' | 'quest' | 'log' | 'leaderboard'
+      activeSheet: null, // null | 'node' | 'bag' | 'craft' | 'equip' | 'party' | 'quest' | 'log' | 'leaderboard' | 'achievements'
       reopenNodeSheetAfterAction: false,
       prologueStageIdx: 0,
       prologueLogs: [],
@@ -674,6 +674,11 @@
         started: false,
         radioRevealed: false,
         radioClearedOnce: false,
+        genRecipeUnlocked: false,
+        genCrafted: false,
+        fuelRecipeUnlocked: false,
+        fuelCanCrafted: false,
+        fuelPumped: false,
         hwRevealed: false,
         circuitFound: false,
         radioRepaired: false,
@@ -688,8 +693,18 @@
         clearedOrangeRedIds: [],
         combatsCount: 0,
         craftedCount: 0,
+        stationCraftedCount: 0,
         zombiesKilled: 0,
-        banditsKilled: 0
+        banditsKilled: 0,
+        hordesWon: 0,
+        deepLootsCount: 0,
+        recruitedCount: 0
+      },
+      achievements: {
+        points: { survival: 0, combat: 0, craft: 0 },
+        unlockedIds: [],
+        unlockMeta: {}, // { [achId]: { day, timeStr } }
+        branchHighest: { survival: null, combat: null, craft: null }
       },
       sideGoals: {
         activeList: [],
@@ -707,6 +722,251 @@
       hordeCooldowns: {},
       impactCooldowns: {}
     };
+
+    // ============================================================
+    // HỆ THỐNG ĐIỂM SINH TỒN & 9 HUY HIỆU THÀNH TỰU PHÁT QUANG
+    // ============================================================
+    function ensureAchievementsInit() {
+      if (!game.achievements || typeof game.achievements !== "object") {
+        game.achievements = {
+          points: { survival: 0, combat: 0, craft: 0 },
+          unlockedIds: [],
+          unlockMeta: {},
+          branchHighest: { survival: null, combat: null, craft: null }
+        };
+      }
+      if (!game.achievements.points) game.achievements.points = { survival: 0, combat: 0, craft: 0 };
+      if (!Array.isArray(game.achievements.unlockedIds)) game.achievements.unlockedIds = [];
+      if (!game.achievements.unlockMeta) game.achievements.unlockMeta = {};
+      if (!game.achievements.branchHighest) game.achievements.branchHighest = { survival: null, combat: null, craft: null };
+    }
+
+    function isAchievementConditionMet(ach) {
+      ensureRunStatsInit();
+      ensureAchievementsInit();
+      const pts = game.achievements.points[ach.branch] || 0;
+      if (pts < (ach.pointsReq || 0)) return false;
+
+      if (ach.id === "surv_1") return game.day >= 2;
+      if (ach.id === "surv_2") return game.stats.surveyedNodeIds.length >= 5;
+      if (ach.id === "surv_3") return game.day >= 10 && Boolean(game.quest.map2Unlocked);
+
+      if (ach.id === "comb_1") return (game.stats.zombiesKilled || 0) >= 8;
+      if (ach.id === "comb_2") return (game.stats.hordesWon || 0) >= 1;
+      if (ach.id === "comb_3") return ((game.stats.zombiesKilled || 0) + (game.stats.banditsKilled || 0)) >= 25;
+
+      if (ach.id === "craft_1") return (game.stats.craftedCount || 0) >= 3;
+      if (ach.id === "craft_2") return (game.stats.stationCraftedCount || 0) >= 1;
+      if (ach.id === "craft_3") return (game.stats.craftedCount || 0) >= 8;
+      return false;
+    }
+
+    function getAchievementSubProgressText(ach) {
+      ensureRunStatsInit();
+      if (ach.id === "surv_1") return `Ngày sống sót: Ngày ${game.day}/2`;
+      if (ach.id === "surv_2") return `Khảo sát: ${game.stats.surveyedNodeIds.length}/5 điểm`;
+      if (ach.id === "surv_3") return `Ngày ${game.day}/10 • Mở Khu 2: ${game.quest.map2Unlocked ? "Đã mở" : "Chưa mở"}`;
+
+      if (ach.id === "comb_1") return `Zombie diệt: ${game.stats.zombiesKilled || 0}/8`;
+      if (ach.id === "comb_2") return `Thắng Làn Sóng Zombie: ${game.stats.hordesWon || 0}/1 đợt`;
+      if (ach.id === "comb_3") {
+        const total = (game.stats.zombiesKilled || 0) + (game.stats.banditsKilled || 0);
+        return `Tổng kẻ địch diệt: ${total}/25`;
+      }
+
+      if (ach.id === "craft_1") return `Đồ đã chế tạo: ${game.stats.craftedCount || 0}/3`;
+      if (ach.id === "craft_2") return `Chế tạo tại bàn chuyên dụng: ${game.stats.stationCraftedCount || 0}/1`;
+      if (ach.id === "craft_3") return `Đồ đã chế tạo: ${game.stats.craftedCount || 0}/8`;
+      return "";
+    }
+
+    function getBranchDisplayBadge(branchKey) {
+      ensureAchievementsInit();
+      const id = game.achievements.branchHighest[branchKey];
+      if (!id) return null;
+      return ACHIEVEMENTS_DB.find(a => a.id === id) || null;
+    }
+
+        function renderOutsideBadgeStrip() {
+      ensureAchievementsInit();
+      const slotIds = ["bannerBadgeSlot0", "bannerBadgeSlot1", "bannerBadgeSlot2"];
+      const fallbackIcons = ["🛡", "⚔", "🔧"];
+
+      ACHIEVEMENT_BRANCHES.forEach((br, idx) => {
+        const btn = document.getElementById(slotIds[idx]);
+        if (!btn) return;
+
+        const badge = getBranchDisplayBadge(br.key);
+        btn.className = "banner-badge-slot";
+
+        if (!badge) {
+          btn.innerHTML = `<span style="opacity:0.65;">${fallbackIcons[idx]}</span>`;
+          btn.title = `${br.label}: Chưa mở khóa huy hiệu (Bấm để xem tiến độ)`;
+        } else {
+          btn.classList.add(`unlocked-tier-${badge.tier}`);
+          btn.innerHTML = badge.svg;
+          btn.title = `${br.label}: ${badge.name} (Bậc ${badge.tier}/3) — Bấm để xem chi tiết`;
+        }
+
+        btn.onclick = () => {
+          SoundManager.playClick();
+          if (game.activeSheet === "achievements") closeSheet();
+          else openSheet("achievements");
+        };
+      });
+    }
+
+
+    function buildThreeBranchBadgeCardsHtml(branchHighestMap, unlockMetaMap = {}) {
+      return `
+        <div class="ach-branch-slots">
+          ${ACHIEVEMENT_BRANCHES.map(br => {
+            const id = branchHighestMap ? branchHighestMap[br.key] : null;
+            const ach = id ? ACHIEVEMENTS_DB.find(a => a.id === id) : null;
+            if (!ach) {
+              return `
+                <div class="ach-slot-card">
+                  <div class="ach-slot-branch">${br.label.replace("Nhánh ", "")}</div>
+                  <div class="ach-svg-wrap"><span style="color:#475569; font-size:15px;">✦</span></div>
+                  <div class="ach-slot-title" style="color:var(--muted);">Chưa mở</div>
+                  <div class="ach-slot-time">—</div>
+                </div>
+              `;
+            }
+            const meta = unlockMetaMap[ach.id];
+            const timeStr = meta ? `N${meta.day} • ${meta.timeStr}` : `Bậc ${ach.tier}/3`;
+            return `
+              <div class="ach-slot-card badge-glow-tier${ach.tier}">
+                <div class="ach-slot-branch" style="color:${br.color};">${br.label.replace("Nhánh ", "")}</div>
+                <div class="ach-svg-wrap badge-glow-tier${ach.tier}">${ach.svg}</div>
+                <div class="ach-slot-title">${ach.name}</div>
+                <div class="ach-slot-time">${timeStr}</div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function openAchievementUnlockedModal(newlyUnlockedList) {
+      if (!newlyUnlockedList || newlyUnlockedList.length === 0) return;
+      const sc = getScenario();
+      const roleAndName = `${sc ? sc.role : "Người Sống Sót"} - ${game.playerName || "Người Sống Sót"}`;
+      const clockLabel = `Ngày ${game.day} • ${formatClock(game.minutes)}`;
+      const latest = newlyUnlockedList[newlyUnlockedList.length - 1];
+
+      SoundManager.playLootSuccess();
+      showModal({
+        title: `🏅 ĐẠT HUY HIỆU THÀNH TỰU MỚI!`,
+        desc: `Chúc mừng bạn đã mở khóa huy hiệu: ${latest.name} (Bậc ${latest.tier}/3)!`,
+        extraHtml: `
+          <div style="margin-bottom:8px; padding:7px 9px; background:#111824; border:1px solid #334155; border-radius:8px;">
+            <div>• <strong>Nhân vật:</strong> ${roleAndName}</div>
+            <div>• <strong>Thời điểm đạt:</strong> ${clockLabel}</div>
+            <div>• <strong>Huy hiệu vừa đạt:</strong> <span style="color:var(--warn); font-weight:800;">${latest.name}</span> (${latest.reqText})</div>
+          </div>
+          <div style="font-size:11px; font-weight:800; color:var(--accent); margin-bottom:5px;">
+            3 Ô HUY HIỆU ĐẠI DIỆN HIỆN TẠI (TỐI ĐA 3 LOẠI RIÊNG BIỆT):
+          </div>
+          ${buildThreeBranchBadgeCardsHtml(game.achievements.branchHighest, game.achievements.unlockMeta)}
+        `,
+        modalStyle: "ok-modal",
+        buttons: [{
+          label: "Vinh danh & Tiếp tục",
+          cls: "btn-ok",
+          onClick: () => {
+            hideModal();
+            renderAllMap();
+            saveGame();
+          }
+        }]
+      });
+    }
+
+    function checkAndUnlockAchievements(showPopup = true) {
+      if (!game.scenarioId) return [];
+      ensureAchievementsInit();
+      const newlyUnlocked = [];
+
+      ACHIEVEMENT_BRANCHES.forEach(br => {
+        const branchAchs = ACHIEVEMENTS_DB
+          .filter(a => a.branch === br.key)
+          .sort((a, b) => a.tier - b.tier);
+
+        for (let i = 0; i < branchAchs.length; i++) {
+          const ach = branchAchs[i];
+          // Phải mở khóa tuần tự từng bậc trong cùng nhánh
+          if (i > 0 && !game.achievements.unlockedIds.includes(branchAchs[i - 1].id)) {
+            break;
+          }
+          if (!game.achievements.unlockedIds.includes(ach.id) && isAchievementConditionMet(ach)) {
+            game.achievements.unlockedIds.push(ach.id);
+            game.achievements.unlockMeta[ach.id] = {
+              day: game.day,
+              timeStr: formatClock(game.minutes)
+            };
+            game.achievements.branchHighest[br.key] = ach.id;
+            newlyUnlocked.push(ach);
+            addLog(`🏅 Đạt huy hiệu [${br.label}]: "${ach.name}" (Bậc ${ach.tier}/3)!`);
+          }
+        }
+      });
+
+      if (newlyUnlocked.length > 0) {
+        renderOutsideBadgeStrip();
+        saveGame();
+        if (showPopup && game.inMap) {
+          openAchievementUnlockedModal(newlyUnlocked);
+        }
+      }
+      return newlyUnlocked;
+    }
+
+    function buildAchievementsHtml() {
+      ensureRunStatsInit();
+      ensureAchievementsInit();
+      const pts = game.achievements.points;
+
+      const branchSections = ACHIEVEMENT_BRANCHES.map(br => {
+        const list = ACHIEVEMENTS_DB.filter(a => a.branch === br.key).sort((a, b) => a.tier - b.tier);
+        return `
+          <div class="ach-progress-card">
+            <div class="ach-progress-head">
+              <span style="color:${br.color};">${br.label}</span>
+              <span style="color:#fff;">Điểm tích lũy: <strong>${pts[br.key] || 0} đ</strong></span>
+            </div>
+            ${list.map(ach => {
+              const unlocked = game.achievements.unlockedIds.includes(ach.id);
+              const meta = game.achievements.unlockMeta[ach.id];
+              const subProg = getAchievementSubProgressText(ach);
+              return `
+                <div class="ach-req-line" style="display:flex; align-items:center; gap:7px; padding:4px 0; border-top:1px dashed #222b38;">
+                  <div class="lb-mini-badge ${unlocked ? `badge-glow-tier${ach.tier}` : ""}" style="${unlocked ? "" : "opacity:0.4;"}">
+                    ${ach.svg}
+                  </div>
+                  <div style="flex:1;">
+                    <div>
+                      <strong style="color:${unlocked ? "var(--ok)" : "#e2e8f0"};">Bậc ${ach.tier}: ${ach.name}</strong>
+                      ${unlocked ? `<span style="color:var(--warn); font-size:10px;"> ✓ Đã đạt (${meta ? `N${meta.day} ${meta.timeStr}` : ""})</span>` : ""}
+                    </div>
+                    <div style="font-size:10px; color:var(--muted);">Yêu cầu: ${ach.reqText}</div>
+                    ${!unlocked ? `<div style="font-size:10px; color:var(--accent);">Tiến độ: ${pts[br.key] || 0}/${ach.pointsReq} đ • ${subProg}</div>` : ""}
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div style="font-size:11px; color:var(--muted); margin-bottom:6px;">
+          Hoàn thành nhiệm vụ phụ và bấm <strong>✓ Nhận mới</strong> để tích điểm nâng bậc 3 ô huy hiệu vinh danh trong lượt chơi này.
+        </div>
+        ${buildThreeBranchBadgeCardsHtml(game.achievements.branchHighest, game.achievements.unlockMeta)}
+        ${branchSections}
+      `;
+    }
 
     // ============================================================
     // HỆ THỐNG LÂY NHIỄM VIRUS ZOMBIE (NHÂN VẬT CHÍNH & ĐỒNG ĐỘI)
@@ -791,7 +1051,6 @@
     function processInfectionTimers(elapsedMins) {
       if (!game.scenarioId || elapsedMins <= 0) return false;
 
-      // 1. Kiểm tra đồng đội nhiễm đủ 24 giờ trước (nếu cả 2 đồng thời hóa zombie có 50% chết trực tiếp)
       if (Array.isArray(game.party) && game.party.length > 0) {
         const turnedMembers = [];
         game.party.forEach(member => {
@@ -809,7 +1068,6 @@
             return info ? info.name : "Đồng hành";
           });
 
-          // Xóa đồng đội đã hóa zombie khỏi tổ đội
           game.party = game.party.filter(m => !turnedIds.has(m.id));
           if (game.baseHp > getTotalMaxHp()) game.baseHp = getTotalMaxHp();
 
@@ -818,7 +1076,6 @@
           const crossInfectChance = dualTurned ? 0.80 : 0.40;
           const namesStr = turnedNames.join(" và ");
 
-          // Trường hợp cả 2 đồng đội đồng thời hóa zombie sau 24h đi chung: 50% chết trực tiếp
           if (dualTurned && Math.random() < 0.50) {
             addLog(`☣ THẢM KỊCH: Cả ${namesStr} đồng thời phát bệnh hóa zombie sau 24 giờ và lao vào xé xác bạn!`);
             returnToStartScreenOnDeath(`Sau 24 giờ đi chung, cả 2 đồng đội (${namesStr}) đồng thời hóa zombie và tấn công chí mạng khiến bạn không kịp trở tay!`);
@@ -886,7 +1143,6 @@
         }
       }
 
-      // 2. Kiểm tra đếm ngược 24 giờ của nhân vật chính
       if (game.infected) {
         game.infectedRemainingMins = Math.max(0, (game.infectedRemainingMins ?? INFECTION_DURATION_MINS) - elapsedMins);
         if (game.infectedRemainingMins <= 0) {
@@ -900,7 +1156,7 @@
     }
 
     // ============================================================
-    // BẢNG XẾP HẠNG CÁ NHÂN (LOCALSTORAGE)
+    // BẢNG XẾP HẠNG CÁ NHÂN (LƯU KÈM 3 HUY HIỆU ĐẠI DIỆN KHI CHẾT)
     // ============================================================
     function loadLeaderboard() {
       try {
@@ -921,14 +1177,21 @@
     function recordPersonalLeaderboardEntry(outcomeLabel = "Đang sinh tồn") {
       if (!game.scenarioId) return;
       ensureRunStatsInit();
+      ensureAchievementsInit();
       const sc = getScenario();
       const totalKills = (game.stats.zombiesKilled || 0) + (game.stats.banditsKilled || 0);
       const now = new Date();
       const recordedDate = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
 
+      const badgeSnapshot = {
+        survival: game.achievements.branchHighest.survival || null,
+        combat: game.achievements.branchHighest.combat || null,
+        craft: game.achievements.branchHighest.craft || null
+      };
+
       const list = loadLeaderboard();
       const entry = {
-        id: `run_${game.scenarioId}_${game.playerName}_${game.day}_${totalKills}`,
+        id: `run_${game.scenarioId}_${game.playerName}_${game.day}_${totalKills}_${Date.now()}`,
         playerName: game.playerName || "Người Sống Sót",
         role: sc ? sc.role : "Không rõ",
         daysSurvived: game.day,
@@ -936,7 +1199,8 @@
         zombiesKilled: game.stats.zombiesKilled || 0,
         banditsKilled: game.stats.banditsKilled || 0,
         outcome: outcomeLabel,
-        recordedDate
+        recordedDate,
+        badges: badgeSnapshot
       };
 
       list.push(entry);
@@ -947,31 +1211,44 @@
     function buildLeaderboardHtml() {
       const list = loadLeaderboard();
       if (list.length === 0) {
-        return `<div style="color:var(--muted); font-size:12px;">Chưa có thành tích cá nhân nào được ghi nhận. Hãy chơi và hoàn thành hành trình hoặc nhấn lưu kỷ lục.</div>`;
+        return `<div style="color:var(--muted); font-size:12px;">Chưa có thành tích cá nhân nào được ghi nhận. Kết quả & huy hiệu đạt được sẽ được lưu tại đây khi hành trình kết thúc.</div>`;
       }
       return `
         <div style="font-size:11px; color:var(--muted); margin-bottom:6px;">
-          Xếp hạng theo <strong>Số ngày sống sót</strong> & <strong>Tổng mục tiêu tiêu diệt</strong> trên thiết bị này.
+          Xếp hạng theo <strong>Số ngày sống sót</strong> & <strong>Tổng mục tiêu tiêu diệt</strong> kèm huy hiệu vinh danh.
         </div>
         <div class="log-list-full">
-          ${list.slice(0, 12).map((item, idx) => `
-            <div class="log-entry" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <div>
-                <div><strong>#${idx + 1} ${item.playerName}</strong> — <span style="color:var(--accent);">${item.role}</span></div>
-                <div style="font-size:11px; color:var(--muted);">Ngày ghi nhận: ${item.recordedDate} • ${item.outcome || ""}</div>
+          ${list.slice(0, 12).map((item, idx) => {
+            const bMap = item.badges || {};
+            const badgesHtml = ACHIEVEMENT_BRANCHES.map(br => {
+              const achId = bMap[br.key];
+              const ach = achId ? ACHIEVEMENTS_DB.find(a => a.id === achId) : null;
+              if (!ach) {
+                return `<span class="lb-mini-badge" style="opacity:0.3;" title="${br.label}: Chưa đạt"><span style="font-size:9px;">✦</span></span>`;
+              }
+              return `<span class="lb-mini-badge badge-glow-tier${ach.tier}" title="${br.label}: ${ach.name}">${ach.svg}</span>`;
+            }).join("");
+
+            return `
+              <div class="log-entry" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <div>
+                  <div><strong>#${idx + 1} ${item.playerName}</strong> — <span style="color:var(--accent);">${item.role}</span></div>
+                  <div style="font-size:11px; color:var(--muted);">Ngày ghi nhận: ${item.recordedDate} • ${item.outcome || ""}</div>
+                  <div class="lb-badges-row">${badgesHtml}</div>
+                </div>
+                <div style="text-align:right; white-space:nowrap;">
+                  <div><strong>Ngày ${item.daysSurvived}</strong></div>
+                  <div style="color:var(--warn);">⚔ ${item.kills} diệt</div>
+                </div>
               </div>
-              <div style="text-align:right; white-space:nowrap;">
-                <div><strong>Ngày ${item.daysSurvived}</strong></div>
-                <div style="color:var(--warn);">⚔ ${item.kills} diệt</div>
-              </div>
-            </div>
-          `).join("")}
+            `;
+          }).join("")}
         </div>
       `;
     }
 
     // ============================================================
-    // EVENT DROP TIẾP TẾ TRỰC THĂNG QUÂN ĐỘI (TẠO NODE + 2 ĐƯỜNG NỐI)
+    // EVENT DROP TIẾP TẾ TRỰC THĂNG QUÂN ĐỘI
     // ============================================================
     function getAllActiveNodes() {
       const base = NODES.filter(n => !n.futureLocked);
@@ -1102,7 +1379,7 @@
     }
 
     // ============================================================
-    // EVENT LÀN SÓNG ZOMBIE (3 ĐỢT, CHO PHÉP HỒI MÁU / ĂN UỐNG GIỮA ĐỢT)
+    // EVENT LÀN SÓNG ZOMBIE (3 ĐỢT)
     // ============================================================
     function isSpecialHordeZone(node) {
       return node && (node.tier === "red" || node.tier === "purple");
@@ -1251,7 +1528,9 @@
         let infWin = { playerNewlyInfected: false, companionWoundNotes: [] };
         if (mode === "fight") {
           game.stats.zombiesKilled = (game.stats.zombiesKilled || 0) + packCount;
+          game.stats.hordesWon = (game.stats.hordesWon || 0) + 1;
           updateSideGoalsProgress();
+          checkAndUnlockAchievements(true);
           infWin = evaluateZombieInfectionOnEncounter("zombie", true);
         }
         addLog(`Vượt qua Làn sóng zombie đợt ${waveNum}/${totalWaves} tại ${node.name} (-${staCost} TL).`);
@@ -1359,7 +1638,7 @@
     }
 
     // ============================================================
-    // NHIỆM VỤ CHÍNH TỰ ĐỘNG BẬT BƯỚC & MỞ BẢNG KHI ĐỦ ĐIỀU KIỆN
+    // NHIỆM VỤ CHÍNH TỰ ĐỘNG BẬT BƯỚC & MỞ KHÓA CÔNG THỨC THEO TỪNG CHẶNG
     // ============================================================
     function syncMainQuestProgression(autoOpenSheet = true) {
       if (!game.quest || !game.quest.started) return;
@@ -1384,7 +1663,54 @@
 
       if (newlyCompletedStep) {
         const nextStep = DYNAMIC_MAIN_QUEST_POOL[totalUnlocked - 1];
-        addLog(`Hoàn thành nhiệm vụ: "${newlyCompletedStep.title}"${nextStep ? ` ➔ Mở bước mới: "${nextStep.title}"` : ""}.`);
+        addLog(`Hoàn thành nhiệm vụ chính: "${newlyCompletedStep.title}"${nextStep ? ` ➔ Mở bước mới: "${nextStep.title}"` : ""}.`);
+
+        // Kích hoạt công thức & thông báo đặc biệt khi vừa mở bước mới
+        if (nextStep && nextStep.id === "mq_make_gen" && !game.quest.genRecipeUnlocked) {
+          game.quest.genRecipeUnlocked = true;
+          game.quest.hwRevealed = true;
+          SoundManager.playLootSuccess();
+          addLog("Nhận được công thức chế tạo: [Máy phát điện thô sơ] tại Bàn Chế Tạo Chuyên Dụng!");
+          renderAllMap();
+          saveGame();
+          showModal({
+            title: "📜 Nhận Công Thức Chế Tạo Mới!",
+            desc: "Sau khi khảo sát Trạm Phát Sóng, bạn nhận ra hệ thống điện chính đã cháy rụi và tự phác thảo được công thức:\n\n• Công thức mở khóa: MÁY PHÁT ĐIỆN THÔ SƠ\n• Nguyên liệu cần: 2 Mảnh sắt dẹp vụn + 2 Cuộn dây đồng + 1 Cuộn băng keo\n• Nơi chế tạo: Bàn Chế Tạo Chuyên Dụng (Tiệm Kim Khí & Linh Kiện).",
+            modalStyle: "ok-modal",
+            buttons: [{
+              label: "Xem bảng Nhiệm Vụ",
+              cls: "btn-ok",
+              onClick: () => {
+                hideModal();
+                if (autoOpenSheet && game.inMap) openSheet("quest");
+              }
+            }]
+          });
+          return;
+        }
+
+        if (nextStep && nextStep.id === "mq_make_fuel" && !game.quest.fuelRecipeUnlocked) {
+          game.quest.fuelRecipeUnlocked = true;
+          SoundManager.playLootSuccess();
+          addLog("Nhận được công thức chế tạo: [Can xăng rỗng] tại Bàn Chế Tạo Chuyên Dụng!");
+          renderAllMap();
+          saveGame();
+          showModal({
+            title: "⛽ Mở Khóa Công Thức Can Chứa Nhiên Liệu!",
+            desc: "Máy phát điện thô sơ đã sẵn sàng nhưng cần bình chứa kín để đi lấy nhiên liệu! Bạn mở khóa công thức:\n\n• Công thức mở khóa: CAN XĂNG RỖNG\n• Nguyên liệu cần: 2 Tấm nhựa dày + 1 Mảnh sắt dẹp vụn + 1 Cuộn băng keo (tại Bàn Chế Tạo Chuyên Dụng).\n• Sau khi chế tạo xong Can xăng rỗng, hãy mang tới Trạm Xăng Quốc Lộ để bơm đầy xăng!",
+            modalStyle: "ok-modal",
+            buttons: [{
+              label: "Xem bảng Nhiệm Vụ",
+              cls: "btn-ok",
+              onClick: () => {
+                hideModal();
+                if (autoOpenSheet && game.inMap) openSheet("quest");
+              }
+            }]
+          });
+          return;
+        }
+
         if (autoOpenSheet && game.inMap) {
           openSheet("quest");
         }
@@ -1455,13 +1781,17 @@
 
     function getSideGoalCurrentValue(goal) {
       ensureRunStatsInit();
-      if (goal.type === "craft") return game.stats.craftedCount;
+      if (goal.type === "craft") return game.stats.craftedCount || 0;
+      if (goal.type === "station_craft") return game.stats.stationCraftedCount || 0;
       if (goal.type === "survey") return game.stats.surveyedNodeIds.length;
-      if (goal.type === "kill_zombie") return game.stats.zombiesKilled;
-      if (goal.type === "kill_bandit") return game.stats.banditsKilled;
-      if (goal.type === "combat") return game.stats.combatsCount;
+      if (goal.type === "kill_zombie") return game.stats.zombiesKilled || 0;
+      if (goal.type === "kill_bandit") return game.stats.banditsKilled || 0;
+      if (goal.type === "combat") return game.stats.combatsCount || 0;
       if (goal.type === "clear_or") return game.stats.clearedOrangeRedIds.length;
       if (goal.type === "survive_day") return game.day;
+      if (goal.type === "horde_win") return game.stats.hordesWon || 0;
+      if (goal.type === "deep_loot") return game.stats.deepLootsCount || 0;
+      if (goal.type === "recruit") return game.stats.recruitedCount || 0;
       return 0;
     }
 
@@ -1476,6 +1806,8 @@
         : tpl.title.replace(String(tpl.target), String(scaledTarget));
       return {
         uid: `sg_${idx}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        branch: tpl.branch || "survival",
+        points: tpl.points || 15,
         type: tpl.type,
         target: scaledTarget,
         title,
@@ -1485,13 +1817,33 @@
     }
 
     function ensureRunStatsInit() {
-      if (!game.stats) game.stats = { surveyedNodeIds: [], clearedOrangeRedIds: [], combatsCount: 0, craftedCount: 0, zombiesKilled: 0, banditsKilled: 0 };
+      if (!game.stats) {
+        game.stats = {
+          surveyedNodeIds: [],
+          clearedOrangeRedIds: [],
+          combatsCount: 0,
+          craftedCount: 0,
+          stationCraftedCount: 0,
+          zombiesKilled: 0,
+          banditsKilled: 0,
+          hordesWon: 0,
+          deepLootsCount: 0,
+          recruitedCount: 0
+        };
+      }
       if (!Array.isArray(game.stats.surveyedNodeIds)) game.stats.surveyedNodeIds = [];
       if (!Array.isArray(game.stats.clearedOrangeRedIds)) game.stats.clearedOrangeRedIds = [];
       if (typeof game.stats.combatsCount !== "number") game.stats.combatsCount = 0;
       if (typeof game.stats.craftedCount !== "number") game.stats.craftedCount = 0;
+      if (typeof game.stats.stationCraftedCount !== "number") game.stats.stationCraftedCount = 0;
       if (typeof game.stats.zombiesKilled !== "number") game.stats.zombiesKilled = 0;
       if (typeof game.stats.banditsKilled !== "number") game.stats.banditsKilled = 0;
+      if (typeof game.stats.hordesWon !== "number") game.stats.hordesWon = 0;
+      if (typeof game.stats.deepLootsCount !== "number") game.stats.deepLootsCount = 0;
+      if (typeof game.stats.recruitedCount !== "number") game.stats.recruitedCount = 0;
+
+      ensureAchievementsInit();
+
       if (!game.sideGoals || !Array.isArray(game.sideGoals.activeList)) {
         game.sideGoals = { activeList: [], nextPoolIdx: 0 };
       }
@@ -1525,7 +1877,7 @@
       });
       if (newlyDone.length > 0) {
         SoundManager.playLootSuccess();
-        newlyDone.forEach(t => addLog(`Đạt mục tiêu phụ: ${t} (Bấm dấu ✓ trong bảng Nhiệm vụ để nhận mục tiêu mới)!`));
+        newlyDone.forEach(t => addLog(`Đạt mục tiêu phụ: ${t} (Bấm dấu ✓ trong bảng Nhiệm vụ để nhận điểm & mục tiêu mới)!`));
       }
     }
 
@@ -2186,6 +2538,9 @@
       } else if (game.activeSheet === "leaderboard") {
         titleEl.textContent = `🏆 Bảng xếp hạng cá nhân`;
         bodyEl.innerHTML = buildLeaderboardHtml();
+      } else if (game.activeSheet === "achievements") {
+        titleEl.textContent = `🏅 Huy Hiệu Thành Tựu (3 Nhánh)`;
+        bodyEl.innerHTML = buildAchievementsHtml();
       } else if (game.activeSheet === "log") {
         titleEl.textContent = `📔 Nhật ký sinh tồn (${game.logs.length} dòng)`;
         bodyEl.innerHTML = `
@@ -2248,6 +2603,7 @@
         vp.classList.toggle("night-mode", slot === "night");
         vp.classList.toggle("ind-theme", game.viewingMap === 2);
       }
+      renderOutsideBadgeStrip();
       updateSoundButtons();
     }
 
@@ -2406,6 +2762,11 @@
         started: false,
         radioRevealed: false,
         radioClearedOnce: false,
+        genRecipeUnlocked: false,
+        genCrafted: false,
+        fuelRecipeUnlocked: false,
+        fuelCanCrafted: false,
+        fuelPumped: false,
         hwRevealed: false,
         circuitFound: false,
         radioRepaired: false,
@@ -2420,8 +2781,18 @@
         clearedOrangeRedIds: [],
         combatsCount: 0,
         craftedCount: 0,
+        stationCraftedCount: 0,
         zombiesKilled: 0,
-        banditsKilled: 0
+        banditsKilled: 0,
+        hordesWon: 0,
+        deepLootsCount: 0,
+        recruitedCount: 0
+      };
+      game.achievements = {
+        points: { survival: 0, combat: 0, craft: 0 },
+        unlockedIds: [],
+        unlockMeta: {},
+        branchHighest: { survival: null, combat: null, craft: null }
       };
       game.sideGoals = {
         activeList: [],
@@ -2432,6 +2803,7 @@
         extraEdges: [],
         nextEligibleDay: 1,
         clearedGuard: false,
+        looted: false,
         lastCheckedDay: 0
       };
       game.hordeCooldowns = {};
@@ -2620,7 +2992,7 @@
       saveGame();
     }
 
-    // QUẢN LÝ TÚI NHỎ (MẶC ĐỊNH 6 Ô + Ô GẮN BALO)
+    // QUẢN LÝ TÚI NHỎ (MẶC ĐỊNH 8 Ô + Ô GẮN BALO)
     function getUsedBagSlots() {
       return game.inventory.length;
     }
@@ -2877,7 +3249,13 @@
       saveGame();
     }
 
+    function isRecipeVisible(recipe) {
+      if (!recipe.questUnlockFlag) return true;
+      return Boolean(game.quest && game.quest[recipe.questUnlockFlag]);
+    }
+
     function canCraftRecipe(recipe) {
+      if (!isRecipeVisible(recipe)) return false;
       const curNode = getNode(game.currentId);
       if (recipe.category === "station") {
         if (!curNode || !curNode.craftStation) return false;
@@ -2900,13 +3278,26 @@
       }
 
       ensureRunStatsInit();
-      game.stats.craftedCount += 1;
+      game.stats.craftedCount = (game.stats.craftedCount || 0) + 1;
+      if (recipe.category === "station") {
+        game.stats.stationCraftedCount = (game.stats.stationCraftedCount || 0) + 1;
+      }
       updateSideGoalsProgress();
 
       grantItemWithBagFallback(recipe.outputId, recipe.outputQty, () => {
         SoundManager.playLootSuccess();
         addLog(`Chế tạo thành công: ${recipe.outputQty}x ${ITEMS_DB[recipe.outputId].name}!`);
+
+        if (recipe.outputId === "crude_generator") {
+          game.quest.genCrafted = true;
+        } else if (recipe.outputId === "fuel_can") {
+          game.quest.fuelCanCrafted = true;
+          addLog("Đã chế tạo Can xăng rỗng! Hãy mang tới Trạm Xăng Quốc Lộ để bơm đầy nhiên liệu.");
+        }
+
         advanceTime(15, `chế tạo ${ITEMS_DB[recipe.outputId].name}`);
+        syncMainQuestProgression(true);
+        checkAndUnlockAchievements(true);
       });
     }
 
@@ -2939,15 +3330,15 @@
         `;
       };
 
-      const basicRecipes = CRAFT_RECIPES.filter(r => r.category === "basic");
-      const stationRecipes = CRAFT_RECIPES.filter(r => r.category === "station");
+      const basicRecipes = CRAFT_RECIPES.filter(r => r.category === "basic" && isRecipeVisible(r));
+      const stationRecipes = CRAFT_RECIPES.filter(r => r.category === "station" && isRecipeVisible(r));
 
       const canShowStationRecipes = isAtStation && isStationCleared;
       const stationStatus = !isAtStation
-        ? `<span style="color:var(--danger);">(Cần tìm nơi phù hợp để chế tạo)</span>`
+        ? `<span style="color:var(--danger);">(Cần tìm nơi có Bàn Chế Tạo — VD: Tiệm Linh Khí)</span>`
         : (!isStationCleared
-            ? `<span style="color:var(--warn);">(Cần dọn dẹp sạch nơi này để mở bàn chế tạo)</span>`
-            : `<span style="color:var(--ok);">(Đang ở nơi phù hợp để chế tạo)</span>`);
+            ? `<span style="color:var(--warn);">(Cần dọn dẹp sạch phòng này để mở bàn chế tạo)</span>`
+            : `<span style="color:var(--ok);">(Đang ở bàn chế tạo chuyên dụng)</span>`);
 
       return `
         <div class="craft-section-title" style="margin-top:0;">1. Chế tạo cơ bản (Mọi lúc)</div>
@@ -2964,13 +3355,12 @@
     }
 
     function isMainStepDone(stepId) {
-      if (stepId === "mq_radio_clear") return Boolean(game.quest.radioClearedOnce);
-      if (stepId === "mq_circuit") return Boolean(game.quest.circuitFound);
+      if (stepId === "mq_radio_clear")  return Boolean(game.quest.radioClearedOnce);
+      if (stepId === "mq_make_gen")     return Boolean(game.quest.genCrafted || countItemInBag("crude_generator") > 0);
+      if (stepId === "mq_make_fuel")    return Boolean(game.quest.fuelPumped || countItemInBag("filled_fuel_can") > 0);
+      if (stepId === "mq_circuit")      return Boolean(game.quest.circuitFound || countItemInBag("circuit") > 0);
       if (stepId === "mq_radio_repair") return Boolean(game.quest.radioRepaired);
-      if (stepId === "mq_map2") return Boolean(game.quest.map2Unlocked);
-      if (stepId === "mq_ind_mech") return Boolean(game.cleared["ind_mech"]);
-      if (stepId === "mq_ind_elec") return Boolean(game.cleared["ind_elec"]);
-      if (stepId === "mq_ind_cont") return Boolean(game.cleared["ind_cont"]);
+      if (stepId === "mq_map2")         return Boolean(game.quest.map2Unlocked);
       return false;
     }
 
@@ -2991,23 +3381,30 @@
               ? `<div class="quest-step">
                   <span>▸ Bước ${currentIdx + 1}/${DYNAMIC_MAIN_QUEST_POOL.length}: ${activeStep.title}</span>
                 </div>`
-              : `<div style="font-size:11.5px; color:var(--ok);">✓ Đã hoàn thành toàn bộ các chặng nhiệm vụ chính!</div>`}
+              : `<div style="font-size:11.5px; color:var(--ok);">✓ Đã hoàn thành toàn bộ tuyến nhiệm vụ chính Khu 1 & mở cửa Khu 2!</div>`}
           </div>
         `;
       }
 
       const activeGoals = game.sideGoals.activeList || [];
+      const branchShortLabel = { survival: "Sinh tồn", combat: "Chiến đấu", craft: "Chế tạo" };
+
       return `
         ${mainQuestHtml}
         <div class="side-goal-box">
-          <h4>Mục Tiêu Phụ (Bấm dấu ✓ để nhận mục tiêu mới)</h4>
+          <h4>Mục Tiêu Phụ (Bấm ✓ Nhận mới để cộng điểm Thành Tựu)</h4>
           ${activeGoals.map(g => {
             const cur = getSideGoalCurrentValue(g);
             const done = cur >= g.target;
             const progStr = g.type === "survive_day" ? `Ngày ${Math.min(cur, g.target)}/${g.target}` : `${Math.min(cur, g.target)}/${g.target} ${g.unit}`;
+            const bTag = branchShortLabel[g.branch] || "Sinh tồn";
+            const ptsVal = g.points || 15;
             return `
               <div class="side-goal-step ${done ? "done" : ""}" ${done ? `data-claim-side="${g.uid}"` : ""}>
-                <span>${done ? "✓" : "•"} ${g.title}</span>
+                <div>
+                  <div>${done ? "✓" : "•"} ${g.title}</div>
+                  <div style="font-size:10px; color:var(--warn);">Thưởng: +${ptsVal}đ ${bTag}</div>
+                </div>
                 ${done ? `<span class="claim-check-pill">✓ Nhận mới</span>` : `<strong>${progStr}</strong>`}
               </div>
             `;
@@ -3023,13 +3420,20 @@
           const idx = (game.sideGoals.activeList || []).findIndex(x => x.uid === uid);
           if (idx === -1) return;
           SoundManager.playLootSuccess();
+          ensureAchievementsInit();
           const finishedGoal = game.sideGoals.activeList[idx];
+          const bKey = finishedGoal.branch || "survival";
+          const ptsGain = finishedGoal.points || 15;
+          game.achievements.points[bKey] = (game.achievements.points[bKey] || 0) + ptsGain;
+
+          const branchNames = { survival: "Sinh tồn", combat: "Chiến đấu", craft: "Chế tạo" };
           const nextGoal = createNextSideGoalEntry();
           game.sideGoals.activeList.splice(idx, 1, nextGoal);
-          addLog(`Hoàn thành "${finishedGoal.title}" ➔ Nhận mục tiêu mới: "${nextGoal.title}".`);
+          addLog(`Hoàn thành "${finishedGoal.title}" (+${ptsGain}đ ${branchNames[bKey]}) ➔ Nhận mục tiêu mới: "${nextGoal.title}".`);
           updateSideGoalsProgress();
           renderSheetContent();
           saveGame();
+          checkAndUnlockAchievements(true);
         };
       });
     }
@@ -3386,10 +3790,15 @@
 
       let specialQuestBtnHtml = "";
       if (isHere && node.id === "radio_1" && isFloorCleared && !game.quest.radioRepaired) {
+        const hasGen = countItemInBag("crude_generator") > 0;
+        const hasFuel = countItemInBag("filled_fuel_can") > 0;
         const hasCircuit = countItemInBag("circuit") > 0;
+        const readyAll = hasGen && hasFuel && hasCircuit;
         specialQuestBtnHtml = `
-          <button class="btn btn-transit" id="btnRepairRadio" ${hasCircuit ? "" : "disabled"}>
-            ${hasCircuit ? "Sửa Trạm Sóng (Dùng Mạch điện tử)" : "Cần Mạch điện tử để sửa Trạm Sóng"}
+          <button class="btn btn-transit" id="btnRepairRadio" ${readyAll ? "" : "disabled"}>
+            ${readyAll
+              ? "Kích Sửa Trạm Sóng (Máy phát + Xăng + Mạch)"
+              : `Cần đủ: Máy phát (${hasGen ? 1 : 0}/1), Can xăng (${hasFuel ? 1 : 0}/1), Mạch (${hasCircuit ? 1 : 0}/1)`}
           </button>
         `;
       }
@@ -3408,6 +3817,15 @@
         specialQuestBtnHtml += `
           <button class="btn btn-transit" id="btnGoMap1" ${game.stamina >= tCost ? "" : "disabled"}>
             Quay về Trung Tâm TP — Khu 1 (-${tCost} TL, +60p)
+          </button>
+        `;
+      }
+
+      if (isHere && node.id === "gas_1" && isFloorCleared && game.quest.fuelRecipeUnlocked && !isMainStepDone("mq_make_fuel")) {
+        const hasEmptyCan = countItemInBag("fuel_can") > 0;
+        specialQuestBtnHtml += `
+          <button class="btn btn-transit" id="btnPumpGasFuel" ${hasEmptyCan ? "" : "disabled"}>
+            ${hasEmptyCan ? "⛽ Bơm xăng vào Can (Dùng Can xăng rỗng)" : "Cần chế tạo Can xăng rỗng trước khi bơm"}
           </button>
         `;
       }
@@ -3539,6 +3957,27 @@
         };
       });
 
+      const pumpGasBtn = document.getElementById("btnPumpGasFuel");
+      if (pumpGasBtn && !pumpGasBtn.disabled) {
+        pumpGasBtn.onclick = () => {
+          if (!consumeItemsByQty("fuel_can", 1)) return;
+          SoundManager.playLootSuccess();
+          game.quest.fuelPumped = true;
+          closeSheet();
+          grantItemWithBagFallback("filled_fuel_can", 1, () => {
+            addLog("Bơm đầy nhiên liệu từ bồn ngầm Trạm Xăng vào can ➔ Nhận 1 Can xăng đầy!");
+            advanceTime(25, "bơm xăng tại Trạm Xăng Quốc Lộ");
+            syncMainQuestProgression(true);
+            showModal({
+              title: "⛽ Đã Bơm Đầy Can Xăng!",
+              desc: "Bạn đã rút & bơm đầy nhiên liệu từ trụ bơm Trạm Xăng Quốc Lộ vào can chứa, nhận được [Can xăng đầy]!\n\nBước tiếp theo: Tới Tiệm Kim Khí & Linh Kiện để lục tìm Mạch điện tử.",
+              modalStyle: "ok-modal",
+              buttons: [{ label: "Tiếp tục", cls: "btn-ok", onClick: () => { hideModal(); renderAllMap(); saveGame(); } }]
+            });
+          });
+        };
+      }
+
       const stationBtn = document.getElementById("btnOpenStationCraft");
       if (stationBtn) {
         stationBtn.onclick = () => {
@@ -3550,17 +3989,20 @@
       const repairBtn = document.getElementById("btnRepairRadio");
       if (repairBtn && !repairBtn.disabled) {
         repairBtn.onclick = () => {
-          if (!consumeItemsByQty("circuit", 1)) return;
+          if (countItemInBag("crude_generator") < 1 || countItemInBag("filled_fuel_can") < 1 || countItemInBag("circuit") < 1) return;
+          consumeItemsByQty("crude_generator", 1);
+          consumeItemsByQty("filled_fuel_can", 1);
+          consumeItemsByQty("circuit", 1);
           SoundManager.playLootSuccess();
           game.quest.radioRepaired = true;
           game.quest.highwayRevealed = true;
-          addLog("Lắp Mạch điện tử thành công! Trạm Phát Sóng hé lộ Đường Cao Tốc Liên Vùng!");
+          addLog("Đổ xăng chạy máy phát & lắp Mạch điện tử thành công! Trạm Phát Sóng hé lộ Đường Cao Tốc Liên Vùng!");
           closeSheet();
-          advanceTime(40, "sửa chữa Trạm Phát Sóng");
+          advanceTime(40, "kích hoạt & sửa chữa Trạm Phát Sóng");
           syncMainQuestProgression(true);
           showModal({
             title: "Trạm Phát Sóng Đã Khôi Phục Tín Hiệu!",
-            desc: "Đã mở tuyến Đường Cao Tốc Liên Vùng ở rìa Đông Nam Thành Phố để sang Khu 2: Khu Công Nghiệp.",
+            desc: "Máy phát điện thô sơ đã nổ máy và phát tín hiệu dẫn đường! Tuyến Đường Cao Tốc Liên Vùng ở rìa Đông Nam Thành Phố đã mở để tiến sang Khu 2: Khu Công Nghiệp.",
             modalStyle: "ok-modal",
             buttons: [{ label: "Đã rõ", cls: "btn-ok", onClick: () => { hideModal(); renderAllMap(); saveGame(); } }]
           });
@@ -3666,7 +4108,10 @@
           renderAllMap();
           saveGame();
           if (!checkGameOver(`Bạn đã gục ngã trong giấc ngủ vào Ngày ${game.day}.`)) {
-            checkDayMilestoneEvent();
+            const unlockedNow = checkAndUnlockAchievements(true);
+            if (!unlockedNow || unlockedNow.length === 0) {
+              checkDayMilestoneEvent();
+            }
           }
         };
       }
@@ -3796,6 +4241,7 @@
             advanceTime(transitMins, "vượt Đường Cao Tốc sang Khu Công Nghiệp");
             if (!game.scenarioId) return;
             syncMainQuestProgression(true);
+            checkAndUnlockAchievements(true);
             MapCam.focusCurrentNode(false);
             if (game.scenarioId && firstTimeUnlockMap2) {
               SoundManager.playLootSuccess();
@@ -3925,6 +4371,12 @@
         return;
       }
 
+      // Kích hoạt nhiệm vụ chính từ Ngày 3 trở đi, chỉ khi di chuyển trên đường với tỉ lệ 50%
+      if (game.day >= 3 && !game.quest.started && Math.random() < 0.50) {
+        openMainQuestIntelModal(node);
+        return;
+      }
+
       const riskVal = getNodeRiskVal(node);
       const eventChance = Math.min(0.96, diff.moveEventChance + riskVal * diff.moveEventRiskStep + (isNightTime() ? 0.08 : 0));
       if (Math.random() < eventChance) {
@@ -3955,6 +4407,10 @@
       const deepStaCost = 4;
       game.stamina = Math.max(0, game.stamina - deepStaCost);
       game.thirst = Math.max(0, game.thirst - 2);
+      ensureRunStatsInit();
+      game.stats.deepLootsCount = (game.stats.deepLootsCount || 0) + 1;
+      updateSideGoalsProgress();
+
       processBleedingTick(deepStaCost, `lục sâu góc khuất tại ${node.name}`);
       if (checkGameOver(`Bạn mất máu đến kiệt sức khi cố lục sâu góc khuất tại ${node.full}.`)) return;
 
@@ -3994,7 +4450,6 @@
               });
             });
           } else {
-            // Thất bại 45%: Gây tiếng động lớn, reset phòng về chưa dọn và nổ giao tranh
             game.floorCleared[floorCtx.key] = false;
             syncNodeAggregates(node.id);
             saveGame();
@@ -4056,7 +4511,8 @@
         return;
       }
 
-      if (node.id === "hw_1" && game.quest.hwRevealed && !game.quest.circuitFound && countItemInBag("circuit") === 0) {
+      // LỤC TÌM MẠCH ĐIỆN TỬ TẠI TIỆM LINH KHÍ (KHI ĐÃ XONG BƯỚC NHIÊN LIỆU)
+      if (node.id === "hw_1" && game.quest.hwRevealed && isMainStepDone("mq_make_fuel") && !game.quest.circuitFound && countItemInBag("circuit") === 0) {
         game.quest.circuitFound = true;
         grantItemWithBagFallback("circuit", 1, () => {
           SoundManager.playLootSuccess();
@@ -4064,7 +4520,7 @@
           syncMainQuestProgression(true);
           showModal({
             title: "Thu Thập Vật Phẩm Nhiệm Vụ!",
-            desc: "Bạn tìm thấy bộ Mạch điện tử chuyên dụng còn nguyên vẹn trong tủ kỹ thuật của Tiệm Linh Khí!\n\nHãy quay trở lại Trạm Phát Sóng Viễn Thông để tiến hành sửa chữa.",
+            desc: "Bạn tìm thấy bộ Mạch điện tử chuyên dụng còn nguyên vẹn trong tủ kỹ thuật của Tiệm Linh Khí!\n\nHãy mang đủ Máy phát điện thô sơ, Can xăng nhiên liệu và Mạch điện tử quay lại Trạm Phát Sóng để kích hoạt trạm.",
             modalStyle: "ok-modal",
             buttons: [{ label: "Tiếp tục", cls: "btn-ok", onClick: () => { hideModal(); advanceTime(45, "lục soát"); reopenNodeSheetIfNeeded(); } }]
           });
@@ -4238,20 +4694,14 @@
 
       if (node.id === "radio_1" && game.quest.radioRevealed && !game.quest.radioClearedOnce) {
         game.quest.radioClearedOnce = true;
-        game.quest.hwRevealed = true;
         SoundManager.playLootSuccess();
-        addLog("Phát hiện cháy bo mạch chính ở Trạm Sóng — [Tiệm Linh Khí] đã hiện trên bản đồ!");
+        addLog("Hoàn tất khảo sát & dọn dẹp Trạm Phát Sóng Viễn Thông!");
         syncMainQuestProgression(true);
-        showModal({
-          title: "Manh Mối Mới Tại Trạm Phát Sóng!",
-          desc: "Cần tìm Mạch điện tử tại [Tiệm Linh Khí] phía Tây để sửa Trạm Sóng.",
-          modalStyle: "info-modal",
-          buttons: [{ label: "Đã rõ", cls: "btn-primary", onClick: () => { hideModal(); renderAllMap(); saveGame(); reopenNodeSheetIfNeeded(); } }]
-        });
         return;
       }
 
       syncMainQuestProgression(true);
+      checkAndUnlockAchievements(true);
       renderAllMap();
       saveGame();
 
@@ -4267,10 +4717,15 @@
         if (r < 0.76) return "bottled_water";
         return "cloth_scrap";
       }
-      if (node.id === "gas_1" || node.id === "hw_1" || node.id === "ind_mech" || node.id === "ind_elec") {
-        if (r < 0.45) return "scrap_metal";
-        if (r < 0.75) return "bottled_water";
-        return "cloth_scrap";
+      if (node.id === "gas_1") {
+        if (r < 0.42) return "plastic_scrap";
+        if (r < 0.74) return "scrap_metal";
+        return "bottled_water";
+      }
+      if (node.id === "hw_1" || node.id === "ind_mech" || node.id === "ind_elec") {
+        if (r < 0.42) return "copper_coil";
+        if (r < 0.76) return "scrap_metal";
+        return "bottled_water";
       }
       if (node.tier === "gray") {
         if (r < 0.36) return "bottled_water";
@@ -4288,7 +4743,8 @@
       if (r < 0.34) return "bottled_water";
       if (r < 0.62) return "bread";
       if (r < 0.76) return "bandage";
-      if (r < 0.88) return "cloth_scrap";
+      if (r < 0.82) return "cloth_scrap";
+      if (r < 0.91) return "plastic_scrap";
       return "scrap_metal";
     }
 
@@ -4306,9 +4762,15 @@
         return rollSurvivalSupplyItem(node);
       }
       if (node.tier === "orange") {
-        if (node.id === "gas_1" || node.id === "hw_1") {
-          if (r < 0.22) return "duct_tape";
-          if (r < 0.30) return "knife";
+        if (node.id === "gas_1") {
+          if (r < 0.35) return "plastic_scrap";
+          if (r < 0.55) return "duct_tape";
+          return rollSurvivalSupplyItem(node);
+        }
+        if (node.id === "hw_1") {
+          if (r < 0.35) return "copper_coil";
+          if (r < 0.55) return "duct_tape";
+          if (r < 0.65) return "knife";
           return rollSurvivalSupplyItem(node);
         }
         if (node.id.startsWith("med_")) {
@@ -4343,7 +4805,7 @@
       }
       if (node.tier === "purple") {
         if (r < 0.26) {
-          const rareConsumable = ["canned", "duct_tape"];
+          const rareConsumable = ["canned", "duct_tape", "copper_coil"];
           return rareConsumable[Math.floor(Math.random() * rareConsumable.length)];
         }
         if (r < 0.44) {
@@ -4435,11 +4897,6 @@
     }
 
     function triggerZoneEvent(node, triggerSource) {
-      if (game.day >= 7 && !game.quest.started && Math.random() < 0.80) {
-        openMainQuestIntelModal(node);
-        return;
-      }
-
       const contextType = triggerSource === "move" ? "road" : "indoor";
       if (Math.random() < 0.38) {
         openImpactEventModal(node, contextType);
@@ -4498,7 +4955,7 @@
       const canTrade = cntWater >= 3 && cntBread >= 3 && cntCanned >= 2;
 
       showModal({
-        title: `Người Đưa Tin Liên Vùng tại ${node.name}`,
+        title: `Người Đưa Tin Liên Vùng trên đường tới ${node.name}`,
         desc: "Một trinh sát đường dài nắm giữ tọa độ Trạm Phát Sóng Viễn Thông bỏ hoang và yêu cầu lương thực để đổi thông tin.",
         extraHtml: `
           <div><strong>Yêu cầu trao đổi:</strong></div>
@@ -4560,6 +5017,9 @@
                 infectedRemainingMins: 0,
                 gear: { slot1: null, slot2: null }
               });
+              ensureRunStatsInit();
+              game.stats.recruitedCount = (game.stats.recruitedCount || 0) + 1;
+              updateSideGoalsProgress();
               if (npc.bonusMaxHp) game.baseHp = Math.min(getTotalMaxHp(), game.baseHp + npc.bonusMaxHp);
               addLog(`${npc.name} (${npc.role}) đã gia nhập tổ đội.`);
               hideModal();
@@ -4778,6 +5238,7 @@
             if (!node.isAirdrop) {
               onFloorClearedSuccess(node, ctx);
             }
+            checkAndUnlockAchievements(true);
             showModal({
               title: isGamble ? "Kết Quả — PHỦ ĐẦU THẮNG LỢI!" : "Kết Quả Chiến Đấu — THẮNG LỢI",
               desc: `Bạn và tổ đội đã hạ gục ${enemyLabel} tại ${ctx.floor.label} (${node.name}).`,
@@ -4955,6 +5416,26 @@
         else openSheet("leaderboard");
       };
     }
+    ["bannerBadgeSlot0", "bannerBadgeSlot1", "bannerBadgeSlot2"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.onclick = () => {
+          SoundManager.playClick();
+          if (game.activeSheet === "achievements") closeSheet();
+          else openSheet("achievements");
+        };
+      }
+    });
+
+
+    const floatAchBtn = document.getElementById("btnFloatAchievements");
+    if (floatAchBtn) {
+      floatAchBtn.onclick = () => {
+        SoundManager.playClick();
+        if (game.activeSheet === "achievements") closeSheet();
+        else openSheet("achievements");
+      };
+    }
 
     document.getElementById("btnCloseSheet").onclick = () => {
       SoundManager.playClick();
@@ -4991,7 +5472,7 @@
       if (!game.quest.highwayRevealed) {
         showModal({
           title: "Chưa Mở Khóa Khu 2: Khu Công Nghiệp",
-          desc: "Hãy kiên trì sinh tồn sau Ngày 7, gặp người đưa tin để đổi thêm thông tin.",
+          desc: "Hãy kiên trì sinh tồn từ Ngày 3 trở đi và di chuyển trên đường để gặp Người Đưa Tin mở tuyến nhiệm vụ chính.",
           modalStyle: "info-modal",
           buttons: [{ label: "Đã hiểu", cls: "btn-primary", onClick: hideModal }]
         });
