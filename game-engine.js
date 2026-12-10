@@ -5,6 +5,7 @@
     const STORAGE_KEY = "nhat_ky_sup_do_save_v7";
     const LEADERBOARD_KEY = "nhat_ky_sup_do_leaderboard_v1";
     const BASE_BAG_SLOTS = 6;
+    const INFECTION_DURATION_MINS = 1440; // 24 giờ = 1440 phút
 
     const IMPACT_SCENARIOS = [
       {
@@ -647,6 +648,8 @@
       baseHp: 100,
       baseMaxHp: 100,
       bleeding: false,
+      infected: false,
+      infectedRemainingMins: 0,
       stamina: 100,
       maxStamina: 100,
       hunger: 80,
@@ -704,6 +707,197 @@
       hordeCooldowns: {},
       impactCooldowns: {}
     };
+
+    // ============================================================
+    // HỆ THỐNG LÂY NHIỄM VIRUS ZOMBIE (NHÂN VẬT CHÍNH & ĐỒNG ĐỘI)
+    // ============================================================
+    function formatInfectionCountdown(mins) {
+      const clamped = Math.max(0, Math.round(mins || 0));
+      const h = Math.floor(clamped / 60);
+      const m = clamped % 60;
+      return `${h}g ${String(m).padStart(2, "0")}p`;
+    }
+
+    function hasValidArmorProtection() {
+      const armor = game.equipped && game.equipped.armor;
+      return Boolean(armor && (armor.durability === undefined || armor.durability > 0));
+    }
+
+    function companionHasValidArmor(member) {
+      if (!member || !member.gear) return false;
+      return ["slot1", "slot2"].some(sKey => {
+        const eq = member.gear[sKey];
+        if (!eq) return false;
+        const it = ITEMS_DB[eq.id];
+        if (!it) return false;
+        const isProtective = it.slot === "armor" || (it.dmgReduce && it.dmgReduce > 0) || (it.maxHp && it.maxHp > 0);
+        const durOk = eq.durability === undefined || eq.durability > 0;
+        return isProtective && durOk;
+      });
+    }
+
+    function infectPlayerDirect(reasonLog = null) {
+      if (game.infected) return false;
+      game.infected = true;
+      game.infectedRemainingMins = INFECTION_DURATION_MINS;
+      addLog(reasonLog || "☣ CẢNH BÁO: Bạn đã bị nhiễm virus zombie! Không có thuốc chữa — cơ thể sẽ biến đổi sau 24 giờ.");
+      return true;
+    }
+
+    function infectCompanionSilently(member, isWinFight = false) {
+      if (!member || member.infected) return null;
+      member.infected = true;
+      member.infectedRemainingMins = INFECTION_DURATION_MINS;
+      const npcInfo = NPC_COMPANIONS_DB.find(n => n.id === member.id);
+      const npcName = npcInfo ? npcInfo.name : "Đồng hành";
+      const woundVerb = isWinFight ? "bị zombie cào trúng" : "bị zombie cắn trúng";
+      const note = `${npcName} ${woundVerb} trong lúc giao chiến!`;
+      addLog(note);
+      return note;
+    }
+
+    function evaluateZombieInfectionOnEncounter(enemyType, didWin) {
+      if (enemyType !== "zombie") {
+        return { playerNewlyInfected: false, companionWoundNotes: [] };
+      }
+
+      let playerNewlyInfected = false;
+      if (!game.infected) {
+        const hasArmor = hasValidArmorProtection();
+        const playerChance = hasArmor
+          ? (didWin ? 0 : 0.01)
+          : (didWin ? 0.05 : 0.10);
+        if (playerChance > 0 && Math.random() < playerChance) {
+          playerNewlyInfected = infectPlayerDirect();
+        }
+      }
+
+      const companionWoundNotes = [];
+      game.party.forEach(member => {
+        if (member.infected) return;
+        const compArmor = companionHasValidArmor(member);
+        const compChance = compArmor
+          ? (didWin ? 0 : 0.01)
+          : (didWin ? 0.05 : 0.10);
+        if (compChance > 0 && Math.random() < compChance) {
+          const note = infectCompanionSilently(member, didWin);
+          if (note) companionWoundNotes.push(note);
+        }
+      });
+
+      return { playerNewlyInfected, companionWoundNotes };
+    }
+
+    function processInfectionTimers(elapsedMins) {
+      if (!game.scenarioId || elapsedMins <= 0) return false;
+
+      // 1. Kiểm tra đồng đội nhiễm đủ 24 giờ trước (nếu cả 2 đồng thời hóa zombie có 50% chết trực tiếp)
+      if (Array.isArray(game.party) && game.party.length > 0) {
+        const turnedMembers = [];
+        game.party.forEach(member => {
+          if (!member.infected) return;
+          member.infectedRemainingMins = Math.max(0, (member.infectedRemainingMins ?? INFECTION_DURATION_MINS) - elapsedMins);
+          if (member.infectedRemainingMins <= 0) {
+            turnedMembers.push(member);
+          }
+        });
+
+        if (turnedMembers.length > 0) {
+          const turnedIds = new Set(turnedMembers.map(m => m.id));
+          const turnedNames = turnedMembers.map(m => {
+            const info = NPC_COMPANIONS_DB.find(n => n.id === m.id);
+            return info ? info.name : "Đồng hành";
+          });
+
+          // Xóa đồng đội đã hóa zombie khỏi tổ đội
+          game.party = game.party.filter(m => !turnedIds.has(m.id));
+          if (game.baseHp > getTotalMaxHp()) game.baseHp = getTotalMaxHp();
+
+          const dualTurned = turnedMembers.length >= 2;
+          const ambushChance = dualTurned ? 0.65 : 0.45;
+          const crossInfectChance = dualTurned ? 0.80 : 0.40;
+          const namesStr = turnedNames.join(" và ");
+
+          // Trường hợp cả 2 đồng đội đồng thời hóa zombie sau 24h đi chung: 50% chết trực tiếp
+          if (dualTurned && Math.random() < 0.50) {
+            addLog(`☣ THẢM KỊCH: Cả ${namesStr} đồng thời phát bệnh hóa zombie sau 24 giờ và lao vào xé xác bạn!`);
+            returnToStartScreenOnDeath(`Sau 24 giờ đi chung, cả 2 đồng đội (${namesStr}) đồng thời hóa zombie và tấn công chí mạng khiến bạn không kịp trở tay!`);
+            return true;
+          }
+
+          if (Math.random() < ambushChance) {
+            SoundManager.playAlert();
+            const sneakDmg = dualTurned ? randInt(18, 28) : randInt(10, 18);
+            game.baseHp = Math.max(0, game.baseHp - sneakDmg);
+            if (!game.bleeding && Math.random() < (dualTurned ? 0.65 : 0.40)) {
+              game.bleeding = true;
+            }
+
+            let crossPlayerMsg = "";
+            if (!game.infected && Math.random() < crossInfectChance) {
+              infectPlayerDirect(`☣ ${namesStr} hóa zombie tấn công lén khiến bạn bị lây nhiễm virus (đếm ngược 24 giờ)!`);
+              crossPlayerMsg = "\n• Bạn đã bị lây nhiễm virus zombie (đếm ngược 24 giờ)!";
+            }
+
+            const crossCompNotes = [];
+            game.party.forEach(survivorMember => {
+              if (!survivorMember.infected && Math.random() < crossInfectChance) {
+                const n = infectCompanionSilently(survivorMember, false);
+                if (n) crossCompNotes.push(n);
+              }
+            });
+
+            addLog(`☣ BIẾN CỐ ĐỒNG ĐỘI: ${namesStr} phát bệnh hóa zombie sau 24 giờ và tấn công lén bạn (-${sneakDmg} Máu)!`);
+            if (checkGameOver(`Bạn bị đồng đội hóa zombie (${namesStr}) tấn công lén dẫn đến tử vong!`)) {
+              return true;
+            }
+
+            showModal({
+              title: "☣ ĐỒNG ĐỘI HÓA ZOMBIE TẤN CÔNG LÉN!",
+              desc: `Sau 24 giờ đi chung, ${namesStr} bất ngờ phát bệnh biến thành xác sống và lao vào cắn xé bạn từ phía sau!\n\n• Tổn thất: -${sneakDmg} Máu${game.bleeding ? " + CHẢY MÁU" : ""}${crossPlayerMsg}${crossCompNotes.length > 0 ? "\n• " + crossCompNotes.join("\n• ") : ""}`,
+              buttons: [{
+                label: "Gượng dậy tiếp tục",
+                cls: "btn-danger",
+                onClick: () => {
+                  hideModal();
+                  renderAllMap();
+                  saveGame();
+                }
+              }]
+            });
+          } else {
+            SoundManager.playAlert();
+            addLog(`☣ BIẾN CỐ ĐỒNG ĐỘI: ${namesStr} phát bệnh hóa zombie sau 24 giờ và lao đi mất dạng khỏi tổ đội!`);
+            showModal({
+              title: "☣ ĐỒNG ĐỘI BIẾN ĐỔI THÀNH ZOMBIE!",
+              desc: `Sau 24 giờ chống chọi vết thương, ${namesStr} mất kiểm soát hoàn toàn, biến thành xác sống và lao vào bóng tối rời khỏi tổ đội.`,
+              modalStyle: "info-modal",
+              buttons: [{
+                label: "Đã rõ",
+                cls: "btn-warn",
+                onClick: () => {
+                  hideModal();
+                  renderAllMap();
+                  saveGame();
+                }
+              }]
+            });
+          }
+        }
+      }
+
+      // 2. Kiểm tra đếm ngược 24 giờ của nhân vật chính
+      if (game.infected) {
+        game.infectedRemainingMins = Math.max(0, (game.infectedRemainingMins ?? INFECTION_DURATION_MINS) - elapsedMins);
+        if (game.infectedRemainingMins <= 0) {
+          addLog("☣ Virus zombie đã xâm chiếm toàn bộ cơ thể sau 24 giờ. Bạn biến thành xác sống!");
+          returnToStartScreenOnDeath("Sau đúng 24 giờ chống chọi, virus zombie đã xâm chiếm hoàn toàn cơ thể và biến bạn thành xác sống.");
+          return true;
+        }
+      }
+
+      return false;
+    }
 
     // ============================================================
     // BẢNG XẾP HẠNG CÁ NHÂN (LOCALSTORAGE)
@@ -1054,16 +1248,23 @@
         const staCost = Math.round((mode === "fight" ? 11 : 8) * partyMult);
         game.stamina = Math.max(0, game.stamina - staCost);
         game.thirst = Math.max(0, game.thirst - 3);
+        let infWin = { playerNewlyInfected: false, companionWoundNotes: [] };
         if (mode === "fight") {
           game.stats.zombiesKilled = (game.stats.zombiesKilled || 0) + packCount;
           updateSideGoalsProgress();
+          infWin = evaluateZombieInfectionOnEncounter("zombie", true);
         }
         addLog(`Vượt qua Làn sóng zombie đợt ${waveNum}/${totalWaves} tại ${node.name} (-${staCost} TL).`);
+
+        const infWinExtra = [
+          infWin.playerNewlyInfected ? `\n☣ CẢNH BÁO: Bạn đã bị nhiễm virus zombie (đếm ngược 24 giờ)!` : "",
+          ...infWin.companionWoundNotes.map(n => `\n• ${n}`)
+        ].join("");
 
         if (waveNum < totalWaves) {
           showModal({
             title: `Qua Đợt ${waveNum}/${totalWaves} — Nghỉ Ngắn Chuẩn Bị`,
-            desc: `Bạn đã cầm cự qua đợt ${waveNum}. Có thể dùng thuốc hồi máu hoặc ăn uống trước khi bước vào đợt ${waveNum + 1}.`,
+            desc: `Bạn đã cầm cự qua đợt ${waveNum}. Có thể dùng thuốc hồi máu hoặc ăn uống trước khi bước vào đợt ${waveNum + 1}.${infWinExtra}`,
             modalStyle: "ok-modal",
             buttons: [
               {
@@ -1090,7 +1291,7 @@
           const finishHordeWin = () => {
             showModal({
               title: `ĐẨY LÙI HOÀN TOÀN LÀN SÓNG (${totalWaves}/${totalWaves} ĐỢT)!`,
-              desc: `Bạn đã trụ vững qua cả ${totalWaves} đợt zombie tại ${node.name}!${bonusItem ? `\n\nNhặt được thêm 1 ${ITEMS_DB[bonusItem].name} từ bầy xác sống.` : ""}`,
+              desc: `Bạn đã trụ vững qua cả ${totalWaves} đợt zombie tại ${node.name}!${bonusItem ? `\n\nNhặt được thêm 1 ${ITEMS_DB[bonusItem].name} từ bầy xác sống.` : ""}${infWinExtra}`,
               modalStyle: "ok-modal",
               buttons: [{
                 label: "Tiếp tục",
@@ -1120,15 +1321,21 @@
       game.baseHp = Math.max(0, game.baseHp - dmg);
       game.stamina = Math.max(0, game.stamina - staLoss);
       rollInflictBleeding(0.38, mode === "run");
+      const infLose = evaluateZombieInfectionOnEncounter("zombie", false);
       if (checkGameOver(`Bạn gục ngã trước làn sóng zombie đợt ${waveNum}/${totalWaves} tại ${node.full}.`)) return;
 
       addLog(`Bị thương ở Làn sóng đợt ${waveNum}/${totalWaves} tại ${node.name}: -${dmg} Máu, -${staLoss} TL.`);
       saveGame();
 
+      const infLoseExtra = [
+        infLose.playerNewlyInfected ? `\n☣ CẢNH BÁO: Bạn đã bị nhiễm virus zombie (đếm ngược 24 giờ)!` : "",
+        ...infLose.companionWoundNotes.map(n => `\n• ${n}`)
+      ].join("");
+
       if (waveNum < totalWaves) {
         showModal({
           title: `Chịu Tổn Thất Ở Đợt ${waveNum}/${totalWaves}`,
-          desc: `Mất -${dmg} Máu và -${staLoss} TL. Hãy hồi máu/ăn uống trước khi đối mặt đợt ${waveNum + 1}.`,
+          desc: `Mất -${dmg} Máu và -${staLoss} TL. Hãy hồi máu/ăn uống trước khi đối mặt đợt ${waveNum + 1}.${infLoseExtra}`,
           buttons: [{
             label: "Hồi máu / Ăn uống chuẩn bị",
             cls: "btn-warn",
@@ -1141,7 +1348,7 @@
       } else {
         showModal({
           title: `Rút Khỏi Làn Sóng Cuối (${totalWaves}/${totalWaves})`,
-          desc: `Bạn chịu -${dmg} Máu và -${staLoss} TL nhưng đã thoát khỏi làn sóng tại ${node.name}.`,
+          desc: `Bạn chịu -${dmg} Máu và -${staLoss} TL nhưng đã thoát khỏi làn sóng tại ${node.name}.${infLoseExtra}`,
           buttons: [{
             label: "Tiếp tục",
             cls: "btn-primary",
@@ -1298,6 +1505,8 @@
       if (!Array.isArray(game.seenDayMilestones)) game.seenDayMilestones = [];
       if (typeof game.thirst !== "number") game.thirst = 80;
       if (typeof game.unreadLogCount !== "number") game.unreadLogCount = 0;
+      if (typeof game.infected !== "boolean") game.infected = false;
+      if (typeof game.infectedRemainingMins !== "number") game.infectedRemainingMins = game.infected ? INFECTION_DURATION_MINS : 0;
       if (!game.playerName) game.playerName = "Người Sống Sót";
       if (!game.airdrop) game.airdrop = { activeNode: null, extraEdges: [], nextEligibleDay: 1, clearedGuard: false, looted: false, lastCheckedDay: 0 };
       if (!game.hordeCooldowns) game.hordeCooldowns = {};
@@ -1412,7 +1621,12 @@
         if (typeof parsed.audioMuted === "boolean") SoundManager.muted = parsed.audioMuted;
         if (typeof parsed.audioVolume === "number") SoundManager.volume = parsed.audioVolume;
         game.equipped = { weapon: null, armor: null, gear: null, bag: null, ...(game.equipped || {}) };
-        game.party = (game.party || []).map(p => ({ ...p, gear: p.gear || { slot1: null, slot2: null } }));
+        game.party = (game.party || []).map(p => ({
+          ...p,
+          infected: Boolean(p.infected),
+          infectedRemainingMins: typeof p.infectedRemainingMins === "number" ? p.infectedRemainingMins : (p.infected ? INFECTION_DURATION_MINS : 0),
+          gear: p.gear || { slot1: null, slot2: null }
+        }));
         ensureRunStatsInit();
         getAllActiveNodes().forEach(n => {
           if (!n.futureLocked) syncNodeAggregates(n.id);
@@ -1899,6 +2113,9 @@
         game.thirst = Math.max(0, game.thirst - 8);
         addLog(`Đã sang nửa đêm (24:00) ${sourceNote ? "khi " + sourceNote : ""}: mất thêm 8 TL, 6 Độ no, 8 Độ khát.`);
       }
+
+      if (processInfectionTimers(addedMinutes)) return;
+
       renderAllMap();
       saveGame();
       checkGameOver(`Bạn kiệt sức vì đói khát và mất máu vào Ngày ${game.day} lúc ${formatClock(game.minutes)}.`);
@@ -1995,6 +2212,10 @@
       clockChip.textContent = `N${game.day} • ${formatClock(game.minutes)} (${phase})`;
       clockChip.className = isDuskOrNight() ? "clock-chip night" : "clock-chip";
 
+      const infChipHtml = game.infected
+        ? `<div class="stat-chip hp" style="border-color:var(--danger); color:var(--danger);">☣ Virus<strong>${formatInfectionCountdown(game.infectedRemainingMins)}</strong></div>`
+        : "";
+
       document.getElementById("hudStats").innerHTML = `
         <div class="stat-chip hp">Máu<strong>${game.baseHp}/${totalMaxHp}</strong></div>
         <div class="stat-chip sta">TL<strong>${game.stamina}/${game.maxStamina}</strong></div>
@@ -2002,6 +2223,7 @@
         <div class="stat-chip thi">Khát<strong>${game.thirst}</strong></div>
         <div class="stat-chip">Đánh<strong>${getTotalAtk()}</strong></div>
         <div class="stat-chip">Tốc<strong>${getTotalSpd()}</strong></div>
+        ${infChipHtml}
       `;
 
       document.getElementById("dockBagLabel").textContent = `Túi ${getUsedBagSlots()}/${getMaxBagSlots()}`;
@@ -2147,6 +2369,8 @@
       game.baseHp = sc.stats.hp;
       game.baseMaxHp = sc.stats.maxHp;
       game.bleeding = false;
+      game.infected = false;
+      game.infectedRemainingMins = 0;
       game.stamina = sc.stats.stamina;
       game.maxStamina = sc.stats.maxStamina;
       game.hunger = sc.stats.hunger;
@@ -3415,6 +3639,7 @@
         sleepBtn.onclick = () => {
           SoundManager.playClick();
           closeSheet();
+          const remainingMinsToday = Math.max(60, 1440 - game.minutes + 390);
           game.day += 1;
           game.minutes = 390;
           game.hungerStarveAccumMins = 0;
@@ -3435,6 +3660,7 @@
             game.baseHp = Math.max(0, game.baseHp - 8);
             addLog("Vết thương chưa cầm máu rỉ máu suốt đêm (-8 Máu)!");
           }
+          if (processInfectionTimers(remainingMinsToday)) return;
           checkNodeRespawns();
           updateSideGoalsProgress();
           renderAllMap();
@@ -3568,6 +3794,7 @@
             game.currentFloorIdx = 0;
             addLog(`Băng qua Đường Cao Tốc Liên Vùng tới Khu Công Nghiệp (-${transitCost} TL).`);
             advanceTime(transitMins, "vượt Đường Cao Tốc sang Khu Công Nghiệp");
+            if (!game.scenarioId) return;
             syncMainQuestProgression(true);
             MapCam.focusCurrentNode(false);
             if (game.scenarioId && firstTimeUnlockMap2) {
@@ -3597,6 +3824,7 @@
             game.currentFloorIdx = 0;
             addLog(`Quay về Trung Tâm Thành Phố qua Đường Cao Tốc (-${transitCost} TL).`);
             advanceTime(transitMins, "quay về Trung Tâm TP");
+            if (!game.scenarioId) return;
             MapCam.focusCurrentNode(false);
           }
 
@@ -3715,6 +3943,76 @@
       });
     }
 
+    // ============================================================
+    // CƠ CHẾ "LIỀU ĂN NHIỀU" KHI LỤC SOÁT GÓC KHUẤT
+    // ============================================================
+    function canOfferDeepRiskLoot(node) {
+      if (!node || node.isAirdrop || node.id === "hw_1") return false;
+      return game.stamina >= 4 && game.baseHp >= 15;
+    }
+
+    function executeDeepRiskLoot(node, floorCtx) {
+      const deepStaCost = 4;
+      game.stamina = Math.max(0, game.stamina - deepStaCost);
+      game.thirst = Math.max(0, game.thirst - 2);
+      processBleedingTick(deepStaCost, `lục sâu góc khuất tại ${node.name}`);
+      if (checkGameOver(`Bạn mất máu đến kiệt sức khi cố lục sâu góc khuất tại ${node.full}.`)) return;
+
+      startCompactActionProgress({
+        title: `Lục sâu góc khuất — ${node.name}`,
+        statusText: "Đang cạy tủ & lục lọi ngóc ngách tối...",
+        isDanger: true,
+        onSoundTick: () => SoundManager.playScanTick(),
+        onComplete: () => {
+          advanceTime(15, `lục sâu góc khuất tại ${node.name}`);
+          if (!game.scenarioId) return;
+
+          if (Math.random() < 0.55) {
+            const rarePick = rollValuableLaneItem(node);
+            const rDb = ITEMS_DB[rarePick];
+            const rTag = RARITY_LABELS[rDb?.rarity] || "Hiếm";
+            grantItemWithBagFallback(rarePick, 1, (ok) => {
+              SoundManager.playLootSuccess();
+              const msg = ok
+                ? `Liều lục sâu góc khuất thành công! Bạn tìm thấy 1x ${rDb.name} [${rTag}]!`
+                : `Tìm thấy 1x ${rDb.name} [${rTag}] trong góc khuất nhưng túi đã đầy.`;
+              addLog(`Liều lục sâu tại ${floorCtx.floor.label} (${node.name}): ${ok ? `nhặt thêm 1 ${rDb.name}` : "túi đầy bỏ lại đồ"}.`);
+              showModal({
+                title: "Trúng Mánh Góc Khuất!",
+                desc: msg,
+                modalStyle: "ok-modal",
+                buttons: [{
+                  label: "Rút ra an toàn",
+                  cls: "btn-ok",
+                  onClick: () => {
+                    hideModal();
+                    renderAllMap();
+                    saveGame();
+                    reopenNodeSheetIfNeeded();
+                  }
+                }]
+              });
+            });
+          } else {
+            // Thất bại 45%: Gây tiếng động lớn, reset phòng về chưa dọn và nổ giao tranh
+            game.floorCleared[floorCtx.key] = false;
+            syncNodeAggregates(node.id);
+            saveGame();
+            const isBandit = Math.random() < 0.30;
+            const packCount = randInt(2, 3);
+            addLog(`Liều lục sâu tại ${node.name} gây tiếng động lớn, bị phục kích!`);
+            openCombatModal(
+              node,
+              isBandit
+                ? `Tiếng cạy tủ trong góc khuất thu hút nhóm ${packCount} kẻ cướp ập vào chặn cửa!`
+                : `Bức tường mục sập xuống khi bạn lục sâu — nhóm ${packCount} xác sống từ góc tối lao ra!`,
+              { enemyType: isBandit ? "bandit" : "zombie", enemyMod: 2, packCount }
+            );
+          }
+        }
+      });
+    }
+
     function finishLootExecution(node, floorCtx, actionStaCost) {
       const diff = getDifficultyConfig();
       game.stamina = Math.max(0, game.stamina - actionStaCost);
@@ -3779,20 +4077,36 @@
         SoundManager.playLootEmpty();
         addLog(`Lục soát ${floorCtx.floor.label} tại ${node.name}: trống rỗng.`);
         const emptyFlavor = getLocationFlavorNote(node, "loot_empty");
-        showModal({
-          title: `Kết Quả Lục Soát (${floorCtx.floor.label}) — Trống`,
-          desc: `Tầng hiện tại không còn vật tư đáng giá.`,
-          extraHtml: emptyFlavor ? `<div class="diary-flavor-note">📝 ${emptyFlavor}</div>` : "",
-          modalStyle: "info-modal",
-          buttons: [{
-            label: "Tiếp tục",
+        const offerRiskOnEmpty = canOfferDeepRiskLoot(node);
+        const emptyBtns = [
+          {
+            label: offerRiskOnEmpty ? "Rời đi an toàn" : "Tiếp tục",
             cls: "btn-primary",
             onClick: () => {
               hideModal();
               advanceTime(45, "lục soát");
               if (game.scenarioId) triggerPostLootAmbushCheck(node, diff);
             }
-          }]
+          }
+        ];
+        if (offerRiskOnEmpty) {
+          emptyBtns.unshift({
+            label: "Lục sâu góc khuất (+15p, -4 TL)",
+            cls: "btn-warn",
+            onClick: () => {
+              hideModal();
+              advanceTime(45, "lục soát");
+              if (game.scenarioId) executeDeepRiskLoot(node, floorCtx);
+            }
+          });
+        }
+
+        showModal({
+          title: `Kết Quả Lục Soát (${floorCtx.floor.label}) — Trống`,
+          desc: `Tầng hiện tại không còn vật tư lộ thiên.${offerRiskOnEmpty ? "\n\nBạn có thể liều lục sâu vào các góc khuất bị khóa/che chắn (55% tìm được đồ giá trị, 45% bị tập kích)." : ""}`,
+          extraHtml: emptyFlavor ? `<div class="diary-flavor-note">📝 ${emptyFlavor}</div>` : "",
+          modalStyle: "info-modal",
+          buttons: emptyBtns
         });
         return;
       }
@@ -3833,20 +4147,37 @@
         const lootFlavor = getLocationFlavorNote(node, "loot_found", firstLeadName);
         addLog(`Lục soát ${floorCtx.floor.label} (${node.name}): nhặt ${logSummary}.`);
 
-        showModal({
-          title: `Kết Quả Lục Soát — Tìm Thấy ${lootedIds.length} Món!`,
-          desc: lines.join("\n"),
-          extraHtml: lootFlavor ? `<div class="diary-flavor-note">📝 ${lootFlavor}</div>` : "",
-          modalStyle: "ok-modal",
-          buttons: [{
-            label: "Cất vào túi",
+        const offerRisk = canOfferDeepRiskLoot(node);
+        const modalButtons = [
+          {
+            label: offerRisk ? "Cất vào túi & Rời đi" : "Cất vào túi",
             cls: "btn-ok",
             onClick: () => {
               hideModal();
               advanceTime(45, "lục soát");
               if (game.scenarioId) triggerPostLootAmbushCheck(node, diff);
             }
-          }]
+          }
+        ];
+
+        if (offerRisk) {
+          modalButtons.unshift({
+            label: "Lục sâu góc khuất (+15p, -4 TL)",
+            cls: "btn-warn",
+            onClick: () => {
+              hideModal();
+              advanceTime(45, "lục soát");
+              if (game.scenarioId) executeDeepRiskLoot(node, floorCtx);
+            }
+          });
+        }
+
+        showModal({
+          title: `Kết Quả Lục Soát — Tìm Thấy ${lootedIds.length} Món!`,
+          desc: lines.join("\n") + (offerRisk ? "\n\n⚡ Liều ăn nhiều: Lục sâu góc khuất (55% được đồ giá trị, 45% bị tập kích)." : ""),
+          extraHtml: lootFlavor ? `<div class="diary-flavor-note">📝 ${lootFlavor}</div>` : "",
+          modalStyle: "ok-modal",
+          buttons: modalButtons
         });
       };
 
@@ -4225,6 +4556,8 @@
                 maxHp: npc.maxHp,
                 bleeding: false,
                 bleedActions: 0,
+                infected: false,
+                infectedRemainingMins: 0,
                 gear: { slot1: null, slot2: null }
               });
               if (npc.bonusMaxHp) game.baseHp = Math.min(getTotalMaxHp(), game.baseHp + npc.bonusMaxHp);
@@ -4331,7 +4664,8 @@
       const extraHtml = `
         <div>• <strong>Đối thủ:</strong> ${enemyLabel} • <strong>Sức mạnh:</strong> <span style="color:var(--danger); font-weight:700;">${enemyPower}</span></div>
         <div>• <strong>Thời điểm:</strong> Ngày ${game.day} • ${phase}</div>
-        <div>• <strong>Đội hình:</strong> Đánh ~${p.fightBase} • Chạy ~${p.runBase} • Giảm ST: -${p.dmgReduce}</div>
+        <div>• <strong>Đội hình:</strong> Đánh ~${p.fightBase} • Liều đánh ~${p.fightBase + 3} • Chạy ~${p.runBase} • Giảm ST: -${p.dmgReduce}</div>
+        <div style="font-size:11px; color:var(--warn);">• <strong>Liều đánh phủ đầu:</strong> +3 sức mạnh đánh, tốn thêm +4 TL, thắng chắc chắn rơi đồ; nếu thua chịu +40% sát thương & +20% chảy máu.</div>
       `;
 
       showModal({
@@ -4353,8 +4687,22 @@
             }
           },
           {
-            label: "BỎ TRỐN",
+            label: "LIỀU ĐÁNH PHỦ ĐẦU (+3 Đánh)",
             cls: "btn-warn",
+            disabled: game.stamina < 8,
+            onClick: () => {
+              startCompactActionProgress({
+                title: `Liều đánh phủ đầu ${enemyLabel}`,
+                statusText: "Dồn toàn lực tấn công phủ đầu...",
+                isDanger: true,
+                onSoundTick: () => SoundManager.playCombatHit(),
+                onComplete: () => resolveCombat(node, enemyPower, "gamble", { ...options, enemyLabel })
+              });
+            }
+          },
+          {
+            label: "BỎ TRỐN",
+            cls: "btn-ghost",
             onClick: () => {
               startCompactActionProgress({
                 title: `Bỏ trốn khỏi ${enemyLabel}`,
@@ -4379,15 +4727,18 @@
       const enemyType = options.enemyType || "zombie";
       const enemyLabel = options.enemyLabel || "Địch";
       const ctx = getActiveFloorContext(node);
+      const isGamble = mode === "gamble";
+      const isFightLike = mode === "fight" || isGamble;
 
-      const roll = mode === "fight" ? randInt(-3, 4) : randInt(-2, 5);
-      const total = (mode === "fight" ? p.fightBase : p.runBase) + roll;
+      const roll = isFightLike ? randInt(-3, 4) : randInt(-2, 5);
+      const baseScore = isGamble ? (p.fightBase + 3) : (mode === "fight" ? p.fightBase : p.runBase);
+      const total = baseScore + roll;
 
-      if (mode === "fight") SoundManager.playCombatHit();
+      if (isFightLike) SoundManager.playCombatHit();
       else SoundManager.playMove();
 
       let durReport = { brokenNames: [], damagedNotes: [] };
-      if (mode === "fight") durReport = applyCombatEquipDurabilityLoss();
+      if (isFightLike) durReport = applyCombatEquipDurabilityLoss();
 
       const durHtml = (durReport.brokenNames.length > 0 || durReport.damagedNotes.length > 0)
         ? `<div style="color:var(--warn); margin-top:4px;">• <strong>Độ bền trang bị:</strong> ${
@@ -4396,11 +4747,13 @@
         : "";
 
       if (total >= enemyPower) {
-        if (mode === "fight") {
-          const staSpent = Math.round(12 * partyMult);
+        if (isFightLike) {
+          const baseSta = isGamble ? 16 : 12;
+          const staSpent = Math.round(baseSta * partyMult);
           game.stamina = Math.max(0, game.stamina - staSpent);
           game.thirst = Math.max(0, game.thirst - 3);
           const scratchBleed = rollInflictBleeding(enemyType === "zombie" ? 0.16 : 0.12, false);
+          const infWin = evaluateZombieInfectionOnEncounter(enemyType, true);
 
           const defeatedCount = options.packCount || 1;
           if (enemyType === "bandit") {
@@ -4410,9 +4763,14 @@
           }
           updateSideGoalsProgress();
 
+          const infWinHtml = [
+            infWin.playerNewlyInfected ? `<div style="color:var(--danger); font-weight:700;">• ☣ NHIỄM VIRUS: Bạn đã bị lây nhiễm virus zombie (đếm ngược 24 giờ)!</div>` : "",
+            ...infWin.companionWoundNotes.map(n => `<div style="color:var(--warn);">• ${n}</div>`)
+          ].join("");
+
           let bonusDropText = "Không có vật phẩm rơi thêm.";
           const finishWin = () => {
-            addLog(`Đánh thắng ${enemyLabel} tại ${node.name} (${total} vs ${enemyPower}, -${staSpent} TL).`);
+            addLog(`${isGamble ? "Liều đánh phủ đầu" : "Đánh"} thắng ${enemyLabel} tại ${node.name} (${total} vs ${enemyPower}, -${staSpent} TL).`);
             if (typeof options.onAfterWin === "function") {
               const handled = options.onAfterWin();
               if (handled) return;
@@ -4421,13 +4779,14 @@
               onFloorClearedSuccess(node, ctx);
             }
             showModal({
-              title: "Kết Quả Chiến Đấu — THẮNG LỢI",
+              title: isGamble ? "Kết Quả — PHỦ ĐẦU THẮNG LỢI!" : "Kết Quả Chiến Đấu — THẮNG LỢI",
               desc: `Bạn và tổ đội đã hạ gục ${enemyLabel} tại ${ctx.floor.label} (${node.name}).`,
               extraHtml: `
                 <div>• <strong>Điểm giao tranh:</strong> ${total} vs ${enemyPower} (Thắng)</div>
                 <div>• <strong>Tiêu hao:</strong> -${staSpent} TL, -3 Khát (+20 phút)</div>
                 <div style="color:var(--ok);">• <strong>Chiến lợi phẩm:</strong> ${bonusDropText}</div>
                 ${scratchBleed.playerGotBleed ? `<div style="color:var(--danger);">• <strong>Cảnh báo:</strong> Bị trầy xước gây CHẢY MÁU!</div>` : ""}
+                ${infWinHtml}
                 ${durHtml}
                 <div class="diary-flavor-note">📝 ${getLocationFlavorNote(node, "fight_win")}</div>
               `,
@@ -4436,7 +4795,8 @@
             });
           };
 
-          if (Math.random() < 0.30) {
+          const dropChance = isGamble ? 1.0 : 0.30;
+          if (Math.random() < dropChance) {
             const dropId = rollBattleBonusBuffItem();
             grantItemWithBagFallback(dropId, 1, (ok) => {
               bonusDropText = ok ? `+1 ${ITEMS_DB[dropId].name}` : `Rớt ${ITEMS_DB[dropId].name} nhưng túi đầy`;
@@ -4471,10 +4831,16 @@
       let baseStaLoss = 0;
       let baseBleedChance = 0.35;
 
-      if (mode === "fight") {
-        if (gap <= 3) { tierLabel = "THƯƠNG NHẸ"; rawDmg = 8 + riskVal * 2; baseStaLoss = 12; baseBleedChance = 0.35; }
-        else if (gap <= 7) { tierLabel = "THƯƠNG NẶNG"; rawDmg = 15 + riskVal * 3; baseStaLoss = 16; baseBleedChance = 0.55; }
-        else { tierLabel = "BỊ ÁP ĐẢO"; rawDmg = 24 + riskVal * 4; baseStaLoss = 20; baseBleedChance = 0.72; }
+      if (isFightLike) {
+        if (gap <= 3) { tierLabel = isGamble ? "PHẢN ĐÒN THƯƠNG NHẸ" : "THƯƠNG NHẸ"; rawDmg = 8 + riskVal * 2; baseStaLoss = 12; baseBleedChance = 0.35; }
+        else if (gap <= 7) { tierLabel = isGamble ? "PHẢN ĐÒN THƯƠNG NẶNG" : "THƯƠNG NẶNG"; rawDmg = 15 + riskVal * 3; baseStaLoss = 16; baseBleedChance = 0.55; }
+        else { tierLabel = isGamble ? "PHỦ ĐẦU THẤT BẠI" : "BỊ ÁP ĐẢO"; rawDmg = 24 + riskVal * 4; baseStaLoss = 20; baseBleedChance = 0.72; }
+
+        if (isGamble) {
+          rawDmg = Math.round(rawDmg * 1.40);
+          baseStaLoss += 4;
+          baseBleedChance = Math.min(0.95, baseBleedChance + 0.20);
+        }
       } else {
         if (gap <= 3) { tierLabel = "XÂY XÁT LÚC CHẠY"; rawDmg = 5 + riskVal * 2; baseStaLoss = 10; baseBleedChance = 0.25; }
         else if (gap <= 7) { tierLabel = "VẤP NGÃ BỊ QUÀO"; rawDmg = 11 + riskVal * 2; baseStaLoss = 14; baseBleedChance = 0.42; }
@@ -4488,11 +4854,17 @@
       const finalDmg = Math.max(2, scaledDmg - p.dmgReduce);
       game.baseHp = Math.max(0, game.baseHp - finalDmg);
       const bleedResult = rollInflictBleeding(baseBleedChance, mode === "run");
+      const infLose = evaluateZombieInfectionOnEncounter(enemyType, false);
 
       if (checkGameOver(`Bạn gục ngã sau pha va chạm với ${enemyLabel} tại ${node.full}.`)) return;
 
       addLog(`${tierLabel} trước ${enemyLabel} tại ${node.name}: -${finalDmg} Máu, -${staLoss} TL${game.bleeding ? " [CHẢY MÁU]" : ""}.`);
       saveGame();
+
+      const infLoseHtml = [
+        infLose.playerNewlyInfected ? `<div style="color:var(--danger); font-weight:700;">• ☣ NHIỄM VIRUS: Bạn đã bị lây nhiễm virus zombie (đếm ngược 24 giờ)!</div>` : "",
+        ...infLose.companionWoundNotes.map(n => `<div style="color:var(--warn);">• ${n}</div>`)
+      ].join("");
 
       showModal({
         title: `Kết Quả Giao Tranh — ${tierLabel}`,
@@ -4502,13 +4874,14 @@
           <div style="color:var(--danger);">• <strong>Tổn thất:</strong> -${finalDmg} Máu, -${staLoss} TL, -4 Khát</div>
           <div style="color:${game.bleeding ? "var(--danger)" : "var(--ok)"};">• <strong>Chảy máu:</strong> ${game.bleeding ? "ĐANG CHẢY MÁU (cần Băng gạc)" : "Không chảy máu"}</div>
           ${bleedResult.newlyBleedingNpcs.length > 0 ? `<div style="color:var(--warn);">• <strong>Đồng hành chảy máu:</strong> ${bleedResult.newlyBleedingNpcs.join(", ")}</div>` : ""}
+          ${infLoseHtml}
           ${durHtml}
-          <div class="diary-flavor-note">📝 ${getLocationFlavorNote(node, mode === "fight" ? "fight_lose" : "run_lose")}</div>
+          <div class="diary-flavor-note">📝 ${getLocationFlavorNote(node, isFightLike ? "fight_lose" : "run_lose")}</div>
         `,
         buttons: [{
           label: "Tiếp tục sinh tồn",
           cls: "btn-primary",
-          onClick: () => { hideModal(); advanceTime(mode === "fight" ? 25 : 18, "va chạm"); reopenNodeSheetIfNeeded(); }
+          onClick: () => { hideModal(); advanceTime(isFightLike ? 25 : 18, "va chạm"); reopenNodeSheetIfNeeded(); }
         }]
       });
     }
