@@ -596,6 +596,51 @@
     }
     .left-craft-float:active { transform: scale(0.93); }
 
+    /* NÚT NHẬT KÝ HƯỚNG DẪN SINH TỒN NỔI */
+    .guide-float-btn {
+      position: absolute;
+      left: 10px;
+      bottom: 148px;
+      z-index: 20;
+      padding: 6px 8px;
+      min-height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(180deg, #0ea5e9 0%, #0369a1 100%);
+      border: 1.5px solid #bae6fd;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      box-shadow: 0 5px 14px rgba(2, 132, 199, 0.55);
+    }
+    .guide-float-btn:active { transform: scale(0.93); }
+    .guide-step-counter {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .guide-step-box {
+      background: #0d131c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 11px;
+      font-size: 12.5px;
+      color: var(--text);
+      line-height: 1.55;
+      margin-bottom: 10px;
+    }
+    .guide-step-box strong { color: #fff; }
+    .guide-nav-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
     /* THANH 5 NÚT DOCK CỐ ĐỊNH Ở ĐÁY MÀN HÌNH */
     .bottom-dock-bar {
       position: absolute;
@@ -1282,6 +1327,12 @@
         </div>
       </div>
     </div>
+    
+<!-- NÚT MỞ LẠI NHẬT KÝ HƯỚNG DẪN SINH TỒN -->
+    <button class="guide-float-btn" id="btnOpenSurvivalGuide" title="Nhật Ký Hướng Dẫn Sinh Tồn">
+      <span class="f-ico" style="font-size:17px; line-height:1;">📖</span>
+      <span class="f-lbl" style="font-size:9px; font-weight:800;">Hướng Dẫn</span>
+    </button>
 
     <!-- 3. NÚT BÚA CHẾ TẠO NỔI GÓC DƯỚI TRÁI -->
     <button class="left-craft-float" id="btnFloatCraft">
