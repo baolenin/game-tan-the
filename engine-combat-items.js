@@ -533,13 +533,13 @@
 
       const canShowStationRecipes = isAtStation && isStationCleared;
       const stationStatus = !isAtStation
-        ? `<span style="color:var(--danger);">(Cần tìm nơi có Bàn Chế Tạo — VD: Tiệm Linh Khí)</span>`
+        ? `<span style="color:var(--danger);">(Cần tìm nơi có Bàn Chế Tạo Chuyên Dụng)</span>`
         : (!isStationCleared
             ? `<span style="color:var(--warn);">(Cần dọn dẹp sạch phòng này để mở bàn chế tạo)</span>`
             : `<span style="color:var(--ok);">(Đang ở bàn chế tạo chuyên dụng)</span>`);
 
       return `
-        <div class="craft-section-title" style="margin-top:0;">1. Chế tạo cơ bản (Mọi lúc)</div>
+        <div class="craft-section-title" style="margin-top:0;">1. Chế tạo cơ bản </div>
         ${basicRecipes.map(renderRecipeItem).join("")}
         <div class="craft-section-title">2. Chế tạo chuyên dụng ${stationStatus}</div>
         ${canShowStationRecipes ? stationRecipes.map(renderRecipeItem).join("") : ""}
