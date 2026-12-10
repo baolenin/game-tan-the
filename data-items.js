@@ -41,15 +41,15 @@
 
     const ITEMS_DB = {
       bread:         { name: "Bánh mì",               rarity: "common", type: "food",  desc: "+22 Độ no, +6 Thể lực",                         hunger: 22, sta: 6 },
-      bottled_water: { name: "Nước đóng chai",        rarity: "common", type: "drink", desc: "+38 Độ khát, +5 Thể lực (Dùng giặt vải sạch)",   thirst: 38, sta: 5 },
+      bottled_water: { name: "Nước đóng chai",        rarity: "common", type: "drink", desc: "+38 Độ khát, +5 Thể lực",   thirst: 38, sta: 5 },
       water:         { name: "Nước tăng lực",         rarity: "common", type: "drink", desc: "+22 Thể lực, +18 Độ khát, +8 Độ no",             hunger: 8,  thirst: 18, sta: 22 },
       bandage:       { name: "Băng gạc y tế",         rarity: "common", type: "med",   desc: "+22 Máu & cầm máu vết thương",                  hp: 22, stopsBleed: true },
       temp_bandage:  { name: "Băng gạc tạm thời",     rarity: "common", type: "med",   desc: "Chỉ cầm máu vết thương (không hồi máu)",         hp: 0,  stopsBleed: true },
 
-      cloth_scrap:   { name: "Mảnh vải",              rarity: "common", type: "mat",   desc: "Nguyên liệu chế tạo & làm sạch thành vải sạch" },
-      clean_cloth:   { name: "Vải sạch",              rarity: "common", type: "mat",   desc: "Vải đã rửa sạch bằng nước đóng chai để băng bó/may" },
-      scrap_metal:   { name: "Mảnh sắt dẹp vụn",      rarity: "common", type: "mat",   desc: "Nguyên liệu rèn dao ghép nối & gia cố giáp" },
-      duct_tape:     { name: "Cuộn băng keo",         rarity: "rare",   type: "mat",   desc: "Vật liệu kết dính chế tạo giáp & may balo" },
+      cloth_scrap:   { name: "Mảnh vải",              rarity: "common", type: "mat",   desc: "Nguyên liệu chế tạo" },
+      clean_cloth:   { name: "Vải sạch",              rarity: "common", type: "mat",   desc: "Vải đã rửa sạch " },
+      scrap_metal:   { name: "Mảnh sắt dẹp vụn",      rarity: "common", type: "mat",   desc: "Nguyên liệu chế tạo" },
+      duct_tape:     { name: "Cuộn băng keo",         rarity: "rare",   type: "mat",   desc: "Vật liệu chế tạo" },
 
       canned:        { name: "Đồ hộp thịt",           rarity: "rare",   type: "food",  desc: "+42 Độ no, +10 Độ khát, +14 Thể lực",            hunger: 42, thirst: 10, sta: 14 },
       starter_knife: { name: "Dao tân thủ",           rarity: "common", type: "equip", slot: "weapon", maxDurability: 2, desc: "+1 Sức đánh (Trang bị cơ bản)",             atk: 1 },
